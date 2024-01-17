@@ -1,17 +1,11 @@
 
 <h1 align="center">Hi 👋, I'm Can Şentay</h1>
-<h3 align="center">A passionate Data Scientist from Turkey</h3>
+<h3 align="center">A passionate DevOps Engineer from Türkiye</h3>
 <img align="right" alt="Coding" width="500" src="https://images.squarespace-cdn.com/content/v1/5feb53185d3dab691b47361b/1609930650139-9NRI63XUJ29Y7E9LEA9G/12eca-machine-learning.gif">
 
 <p align="left"> <img src="https://komarev.com/ghpvc/?username=cansentay&label=Profile%20views&color=0e75b6&style=flat" alt="cansentay" /> </p>
 
-- 🌱 I’m currently learning **Deep Learning and Computer Vision**
-
-- 💬 Ask me **ML / DL**
-
 - 📫 How to reach me **cansen1392@gmail.com**
-
-- ⚡ Fun fact **I think I became a nerd**
 
 <h3 align="left">Connect with me:</h3>
 <p align="left">
