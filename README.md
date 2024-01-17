@@ -34,7 +34,7 @@
 
 ###
 
-<img align="right" height="150" src="https://www.google.com/url?sa=i&url=https%3A%2F%2Fmakeagif.com%2Fgif%2Fdevops-carlton-dance-8fKnfb&psig=AOvVaw2HQN_yqMemSB6hCUh4acQv&ust=1705590913043000&source=images&cd=vfe&ved=0CBIQjRxqFwoTCJj_tLbb5IMDFQAAAAAdAAAAABAJ"  />
+<img align="right" height="150" src="https://lh3.googleusercontent.com/jIpYMOTCMrnx1eunCLvcjTm-nRfhLwu9utWpSw8etUZWgiF6b3JapElWgSkGRQOcxCljpBbpX-IVdHkX_d1WVwJIqQhpD6evfVaRJzTHrVjLb0cz1eV3NNMYihMURz_20w"  />
 
 ###
 
@@ -49,11 +49,3 @@
     <img src="https://img.shields.io/static/v1?message=Medium&logo=medium&label=&color=12100E&logoColor=white&labelColor=&style=for-the-badge" height="35" alt="medium logo"  />
   </a>
 </div>
-
-###
-
-<br clear="both">
-
-<img src="https://raw.githubusercontent.com/cansentay/cansentay/output/snake.svg" alt="Snake animation" />
-
-###
