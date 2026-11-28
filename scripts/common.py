@@ -24,7 +24,7 @@ THEMES = {
 }
 
 # The closing panel is dark in both themes.
-NIGHT = {"paper": "#11100E", "edge": "#24221F", "ink": "#F2EFE8", "gray": "#8E8A81", "chip": "#26241F", "hair": "#2A2825"}
+NIGHT = {"paper": "#11100E", "edge": "#24221F", "ink": "#F2EFE8", "gray": "#8E8A81", "chip": "#2F2C27", "hair": "#2A2825"}
 
 FACES = {
     "display": ("serif-display", "Georgia, serif"),

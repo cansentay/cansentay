@@ -181,20 +181,38 @@ STACK = [
 ]
 
 
+def wrap_balanced(widths: list[float], avail: float, gap: float) -> list[list[int]]:
+    """Break items into as few lines as fit, then even the lines out so none ends with an orphan."""
+    count, x = 1, 0.0
+    for w in widths:
+        if x and x + w > avail:
+            count, x = count + 1, 0.0
+        x += w + gap
+    target = (sum(widths) + gap * (len(widths) - 1)) / count
+    lines, cur, x = [], [], 0.0
+    for i, w in enumerate(widths):
+        if cur and (x + w > avail or (x + w > target * 1.04 and count - len(lines) > 1)):
+            lines.append(cur)
+            cur, x = [], 0.0
+        cur.append(i)
+        x += w + gap
+    return lines + [cur]
+
+
 def toolbox(theme: str) -> str:
     t = THEMES[theme]
-    size, icon, gap, item_gap, line_h = 22, 21, 11, 36, 52
-    x_items, x_max = 352, W - 64
+    size, icon, gap, item_gap, line_h = 22, 21, 11, 34, 52
+    x_items, x_max = 300, W - 64
     body, y = [], 164
     for n, (label, items) in enumerate(STACK):
-        lines, x = [[]], x_items
-        for slug, name in items:
-            w = icon + gap + text_width(name, "sans", size)
-            if x + w > x_max and lines[-1]:
-                lines.append([])
-                x = x_items
-            lines[-1].append((slug, name, x))
-            x += w + item_gap
+        widths = [icon + gap + text_width(name, "sans", size) for _, name in items]
+        lines = []
+        for idx in wrap_balanced(widths, x_max - x_items, item_gap):
+            x, line = x_items, []
+            for i in idx:
+                line.append((items[i][0], items[i][1], x))
+                x += widths[i] + item_gap
+            lines.append(line)
         block = [f'<text x="64" y="{y + 50}" class="sans" font-size="20" fill="{t["gray"]}">{escape(label)}</text>']
         for i, line in enumerate(lines):
             base = y + 50 + i * line_h
@@ -224,7 +242,7 @@ STATEMENT = [["Building", "the", "kubernetes", "platforms"], ["that", "keep", "p
 def footer() -> str:
     n = NIGHT
     h = 500
-    size, x0, chip_w, chip_h = 70, 64, 72, 50
+    size, x0, chip_w, chip_h = 64, 64, 68, 46
     space = text_width(" ", "display", size)
     body = [panel(W, h, n["paper"], n["edge"])]
     delay = 0.2
@@ -234,7 +252,7 @@ def footer() -> str:
             if token in ICONS:
                 body.append(f'<g class="fade" style="animation-delay:{delay:.2f}s">'
                             f'<rect x="{x:.1f}" y="{base - chip_h + 2}" width="{chip_w}" height="{chip_h}" rx="12" fill="{n["chip"]}"/>'
-                            f'{glyph(token, x + (chip_w - 26) / 2, base - chip_h + 2 + (chip_h - 26) / 2, 26, n["ink"], 0.9)}</g>')
+                            f'{glyph(token, x + (chip_w - 26) / 2, base - chip_h + 2 + (chip_h - 26) / 2, 26, n["ink"])}</g>')
                 x += chip_w + space
             else:
                 body.append(f'<text x="{x:.1f}" y="{base}" class="display w" font-size="{size}" letter-spacing="-1.5" '
@@ -242,9 +260,9 @@ def footer() -> str:
                 x += text_width(token, "display", size, -1.5) + space
             delay += 0.09
     links = ["LinkedIn", "Kaggle", "Discord", "Medium"]
-    body.append(f'<text x="904" y="104" class="sans" font-size="19" fill="{n["gray"]}">Elsewhere</text>')
+    body.append(f'<text x="980" y="104" class="sans" font-size="19" fill="{n["gray"]}">Elsewhere</text>')
     for i, link in enumerate(links):
-        body.append(f'<text x="904" y="{144 + i * 36}" class="sans" font-size="22" fill="{n["ink"]}">{link}</text>')
+        body.append(f'<text x="980" y="{144 + i * 36}" class="sans" font-size="22" fill="{n["ink"]}">{link}</text>')
     body.append(hairline(412, 64, W - 64, n["hair"]))
     body.append(f'<text x="64" y="458" class="sans" font-size="19" fill="{n["gray"]}">&#169; 2026 Can &#350;entay</text>')
     body.append(f'<text x="{W - 64}" y="458" text-anchor="end" class="sans" font-size="19" fill="{n["gray"]}">github.com/cansentay</text>')

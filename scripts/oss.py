@@ -19,6 +19,8 @@ from common import ASSETS, THEMES, panel, svg
 USER = "cansentay"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 W = 1200
+# Widths of the status labels at 19px in the medium sans, measured with build.text_width.
+LABEL_WIDTH = {"Open": 49.0, "Merged": 70.7}
 
 
 def api(url: str) -> dict:
@@ -98,9 +100,9 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
         y = top + i * row
         owner, name = pr["repo"].split("/", 1)
         label = "Merged" if pr["status"] == "merged" else "Open"
-        label_w = len(label) * 10.6
-        dot = (f'<circle cx="{W - 64 - label_w - 14:.1f}" cy="{y + 47}" r="5" fill="{t["accent"]}"/>' if pr["status"] == "merged"
-               else f'<circle cx="{W - 64 - label_w - 14:.1f}" cy="{y + 47}" r="4.5" fill="none" stroke="{t["gray"]}" stroke-width="1.6"/>')
+        label_w = LABEL_WIDTH[label]
+        dot = (f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="5" fill="{t["accent"]}"/>' if pr["status"] == "merged"
+               else f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="4.5" fill="none" stroke="{t["gray"]}" stroke-width="1.6"/>')
         g = [f'<defs><clipPath id="a{i}"><circle cx="81" cy="{y + 48}" r="17"/></clipPath></defs>',
              f'<image href="{avatars[owner]}" x="64" y="{y + 31}" width="34" height="34" clip-path="url(#a{i})" filter="url(#mono)" opacity=".9"/>',
              f'<circle cx="81" cy="{y + 48}" r="17" fill="none" stroke="{t["hair"]}"/>',
@@ -108,7 +110,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
              f'<tspan fill="{t["gray"]}">{escape(owner)}/</tspan><tspan fill="{t["ink"]}">{escape(name)}</tspan></text>',
              f'<text x="120" y="{y + 74}" class="sans" font-size="20" fill="{t["gray"]}" xml:space="preserve">'
              f'{title_spans(clean_title(pr["title"]), 82, t["soft"])}</text>',
-             f'<text x="{W - 64 - label_w - 38:.1f}" y="{y + 54}" text-anchor="end" class="sans" font-size="19" fill="{t["faint"]}">#{pr["number"]}</text>',
+             f'<text x="{W - 64 - label_w - 36:.1f}" y="{y + 54}" text-anchor="end" class="sans" font-size="19" fill="{t["faint"]}">#{pr["number"]}</text>',
              dot,
              f'<text x="{W - 64}" y="{y + 54}" text-anchor="end" class="sansm" font-size="19" fill="{t["ink"] if pr["status"] == "merged" else t["gray"]}">{label}</text>',
              f'<line x1="64" y1="{y + row}" x2="{W - 64}" y2="{y + row}" stroke="{t["hair"]}"/>']
