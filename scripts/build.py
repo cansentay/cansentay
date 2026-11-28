@@ -4,6 +4,7 @@ Needs fontTools to measure text and subset fonts: pip install "fonttools[woff]"
 Usage: python3 scripts/build.py
 """
 
+import hashlib
 import json
 import math
 import random
@@ -427,9 +428,15 @@ def footer(theme: str) -> str:
 
 # ---------------------------------------------------------------- readme
 
+def asset_url(filename: str) -> str:
+    """Relative URL with a content hash, so GitHub's image cache never serves a stale version after a change."""
+    digest = hashlib.sha1((ASSETS / filename).read_bytes()).hexdigest()[:8]
+    return f"./assets/{filename}?v={digest}"
+
+
 def picture(name: str, alt: str, width: str = "100%") -> str:
-    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/{name}-dark.svg" />'
-            f'<img align="top" alt="{escape(alt)}" src="./assets/{name}-light.svg" width="{width}" /></picture>')
+    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="{asset_url(f"{name}-dark.svg")}" />'
+            f'<img align="top" alt="{escape(alt)}" src="{asset_url(f"{name}-light.svg")}" width="{width}" /></picture>')
 
 
 def readme(strip_widths: list[float]) -> str:
