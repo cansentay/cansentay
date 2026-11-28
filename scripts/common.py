@@ -1,6 +1,7 @@
 """Palette, fonts and the SVG wrapper shared by build.py and oss.py."""
 
 import base64
+import math
 import re
 from functools import cache
 from html import escape, unescape
@@ -129,18 +130,29 @@ def reveal_css(faint: str, ink: str) -> str:
 
 def reveal_loop_css(faint: str, ink: str, cycle: int = 16) -> str:
     """Like reveal_css, but the words fade back and reveal again every `cycle` seconds."""
-    return (f".w{{fill:{faint};animation:inkloop {cycle}s ease infinite}}"
+    return (f".w{{fill:{faint};animation:inkloop {cycle}s steps(12) infinite}}"
             f"@keyframes inkloop{{0%{{fill:{faint}}}6%{{fill:{ink}}}84%{{fill:{ink}}}94%{{fill:{faint}}}100%{{fill:{faint}}}}}")
 
 
-# Ambient motion: dots drift slowly and nothing else moves. Every animation in an SVG <img> repaints the whole
-# image, so the drift runs in quarter-pixel steps a few times a second instead of sixty.
-AMBIENT_CSS = """
-.driftA{animation:driftA 14s steps(56) infinite alternate}
-.driftB{animation:driftB 17s steps(56) infinite alternate}
-@keyframes driftA{to{transform:translate(14px,-8px)}}
-@keyframes driftB{to{transform:translate(-12px,7px)}}
-"""
+# Every animation in an SVG <img> repaints the whole image, so all continuous motion runs in steps at FPS and on
+# the same clock: smooth to the eye at these slow speeds, and an image repaints at most FPS times a second.
+FPS = 15
+
+
+def drift_css(name: str, rx: float, ry: float, seconds: float, turn: int = 1) -> str:
+    """Float a group around a small ellipse: 10 keyframes, each stepped at FPS (seconds * FPS / 10 must be whole)."""
+    frames = "".join(f"{k * 10}%{{transform:translate({turn * rx * math.sin(math.pi * k / 5):.1f}px,"
+                     f"{-ry * math.cos(math.pi * k / 5):.1f}px)}}" for k in range(11))
+    return f".{name}{{animation:{name} {seconds}s steps({round(seconds * FPS / 10)}) infinite}}@keyframes {name}{{{frames}}}"
+
+
+def spin_css(period: float, seconds: float) -> str:
+    """Slide a surface texture left by one period per turn; the texture repeats, so the loop has no seam."""
+    return (f".spin{{animation:spin {seconds}s steps({round(seconds * FPS)}) infinite}}"
+            f"@keyframes spin{{to{{transform:translateX(-{period}px)}}}}")
+
+
+AMBIENT_CSS = drift_css("driftA", 30, 16, 16) + drift_css("driftB", 26, 18, 18, turn=-1)
 
 
 def dot_paths(points, color: str, opacity: float) -> str:
