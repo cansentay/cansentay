@@ -11,8 +11,8 @@ from html import escape
 
 from fontTools.ttLib import TTFont
 
-from common import (AMBIENT_CSS, ASSETS, FACES, FONTS, HERE, NIGHT, THEMES, cloud, dot_paths, panel, reveal,
-                    reveal_css, reveal_loop_css, svg, twinkle)
+from common import (AMBIENT_CSS, ASSETS, FACES, FONTS, HERE, NIGHT, ROOT, THEMES, cloud, dot_paths, frame_clip, panel,
+                    reveal, reveal_css, reveal_loop_css, svg, twinkle)
 
 ICONS = json.loads((HERE / "icons.json").read_text())["icons"]
 W = 1200
@@ -158,7 +158,7 @@ def hero(theme: str) -> str:
     lit, dark_side = ("#5E5E5E", "#FFFFFF") if theme == "light" else ("#FFFFFF", "#5A5A5A")
 
     body = [
-        f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath>'
+        f'<defs>{frame_clip(W, h, top=True)}'
         f'<clipPath id="sphere"><circle cx="{cx}" cy="{cy}" r="{radius}"/></clipPath>'
         f'<radialGradient id="hole" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#000"/>'
         f'<stop offset=".5" stop-color="#000" stop-opacity=".8"/><stop offset="1" stop-color="#fff"/></radialGradient>'
@@ -168,7 +168,7 @@ def hero(theme: str) -> str:
         f'<radialGradient id="clear" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#222"/><stop offset=".55" stop-color="#555"/>'
         f'<stop offset="1" stop-color="#fff"/></radialGradient><mask id="text"><rect width="{W}" height="{h}" fill="url(#clear)"/></mask>'
         f'<mask id="shade"><rect width="{W}" height="{h}" fill="url(#light)"/></mask></defs>',
-        panel(W, h, t["paper"], t["edge"]),
+        panel(W, h, t["paper"], t["edge"], top=True),
         f'<g clip-path="url(#frame)">'
         f'<g mask="url(#edges)"><g class="sway"><path d="{contours(h)}" fill="none" stroke="{t["ink"]}" stroke-opacity=".11"/></g></g>'
         f'<g mask="url(#text)"><g class="driftA">{twinkle(nebula, t["ink"], 0.55)}</g></g>'
@@ -211,7 +211,7 @@ def about(theme: str) -> str:
     l1, d = reveal("Quiet clusters, clean data,", 0.4, 0.13)
     l2, d = reveal("useful code.", d, 0.13)
     body = [panel(W, h, t["paper"], t["edge"]),
-            f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
+            f'<defs>{frame_clip(W, h)}</defs>',
             f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(left, t["ink"], 0.6)}</g>'
             f'<g class="driftB">{twinkle(right, t["ink"], 0.6)}</g></g>',
             f'<text x="600" y="168" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l1}</text>',
@@ -286,9 +286,9 @@ def toolbox(theme: str) -> str:
     corner = cloud(rng, [(1010, 70, 200, 50, 2), (1120, 140, 80, 45, 1)], 2000, radii=(0.75, 0.95, 1.2))
     css = AMBIENT_CSS + (".shine{animation:shine 7s ease-in-out infinite;opacity:.6}"
                          "@keyframes shine{0%,100%{opacity:.6}12%{opacity:1}30%{opacity:.6}}")
-    head = [panel(W, h, t["paper"], t["edge"]),
+    head = [panel(W, h, t["paper"], t["edge"], bottom=True, under=NIGHT["paper"]),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
-            f'<clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
+            f'{frame_clip(W, h, bottom=True)}</defs>',
             f'<g clip-path="url(#frame)"><g class="driftB">{twinkle(corner, t["ink"], 0.55)}</g></g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">Toolbox</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">things I reach for</text>',
@@ -313,8 +313,8 @@ def footer() -> str:
     surface = globe_surface(rng, gx, gy, gr, period, 5600)
     rim = globe_rim(rng, gx, gy, gr, 1300)
     glow = halo_ring(rng, gx, gy, gr, 700)
-    body = [panel(W, h, n["paper"], n["edge"]),
-            f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath>'
+    body = [panel(W, h, n["paper"], n["edge"], bottom=True),
+            f'<defs>{frame_clip(W, h, bottom=True)}'
             f'<clipPath id="globe"><circle cx="{gx}" cy="{gy}" r="{gr}"/></clipPath>'
             f'<radialGradient id="sun" cx=".3" cy=".28" r=".85"><stop offset="0" stop-color="#fff"/>'
             f'<stop offset=".6" stop-color="#B4B4B4"/><stop offset="1" stop-color="#585858"/></radialGradient>'
@@ -347,23 +347,69 @@ def footer() -> str:
     return svg(W, h, "".join(body), "Building the platforms that keep code and data moving.", faces=("display", "sans"), css=css)
 
 
-# ---------------------------------------------------------------- buttons
+# ---------------------------------------------------------------- links
 
-BUTTONS = [("linkedin", "Get in touch", True), ("kaggle", "Kaggle", False), ("discord", "Discord", False)]
+BUTTONS = [("https://www.linkedin.com/in/sentaycan/", "Get in touch", True),
+           ("https://www.kaggle.com/canentay", "Kaggle", False),
+           ("https://discord.com/users/1549389256764432416", "Discord", False)]
+STRIP_H, BUTTON_H, BUTTON_GAP = 124, 54, 12
 
 
-def button(label: str, filled: bool, theme: str) -> str:
+def button_body(label: str, filled: bool, theme: str, x: float, y: float, w: float) -> str:
     t = THEMES[theme]
-    size, h, pad = 19, 54, 26
-    tw = text_width(label, "sansm", size)
-    w = round(pad * 2 + tw + (0 if filled else 22))
     bg, fg = (t["button"], t["button_text"]) if filled else (t["outline"], t["ink"])
     edge = f'stroke="{t["outline_edge"]}"' if not filled else ""
-    body = [f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="11" fill="{bg}" {edge}/>',
-            f'<text x="{pad}" y="34" class="sansm" font-size="{size}" fill="{fg}">{escape(label)}</text>']
+    out = [f'<rect x="{x + .5:.1f}" y="{y + .5}" width="{w - 1}" height="{BUTTON_H - 1}" rx="11" fill="{bg}" {edge}/>',
+           f'<text x="{x + 26:.1f}" y="{y + 34}" class="sansm" font-size="19" fill="{fg}">{escape(label)}</text>']
     if not filled:
-        body.append(arrow(pad + tw + 11, 22.5, fg))
-    return svg(w, h, "".join(body), label, faces=("sansm",))
+        out.append(arrow(x + 26 + text_width(label, "sansm", 19) + 11, y + 22.5, fg))
+    return "".join(out)
+
+
+def link_strip(theme: str) -> list[tuple[float, str]]:
+    """The row of links under the hero, cut into one image per link so each stays clickable.
+
+    The cuts fall halfway between buttons, and the pieces add up to the full page width."""
+    t = THEMES[theme]
+    widths = [round(52 + text_width(label, "sansm", 19) + (0 if filled else 22)) for _, label, filled in BUTTONS]
+    x = (W - sum(widths) - BUTTON_GAP * (len(widths) - 1)) / 2
+    starts, cuts = [], [0.0]
+    for i, w in enumerate(widths):
+        starts.append(x)
+        x += w + BUTTON_GAP
+        cuts.append(x - BUTTON_GAP / 2 if i < len(widths) - 1 else W)
+    pieces = []
+    for i, (_, label, filled) in enumerate(BUTTONS):
+        pw = cuts[i + 1] - cuts[i]
+        body = (panel(pw, STRIP_H, t["paper"], t["edge"], left=i == 0, right=i == len(BUTTONS) - 1)
+                + button_body(label, filled, theme, starts[i] - cuts[i], (STRIP_H - BUTTON_H) / 2, widths[i]))
+        pieces.append((pw, svg(round(pw, 2), STRIP_H, body, label, faces=("sansm",))))
+    return pieces
+
+
+# ---------------------------------------------------------------- readme
+
+def picture(name: str, alt: str, width: str = "100%") -> str:
+    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/{name}-dark.svg" />'
+            f'<img align="top" alt="{escape(alt)}" src="./assets/{name}-light.svg" width="{width}" /></picture>')
+
+
+def readme(strip_widths: list[float]) -> str:
+    """One HTML block with no blank lines, so the images stack into a single page without gaps."""
+    shares = [round(w / W * 100, 3) for w in strip_widths[:-1]]
+    shares.append(round(100 - sum(shares), 3))
+    links = "".join(f'<a href="{url}">{picture(f"link-{i + 1}", label, f"{share}%")}</a>'
+                    for i, ((url, label, _), share) in enumerate(zip(BUTTONS, shares)))
+    search = "https://github.com/search?q=is%3Apr+author%3Acansentay+-user%3Acansentay&amp;type=pullrequests"
+    lines = [
+        picture("hero", "Can Şentay. “The world stands aside to let anyone pass who knows where he is going.” — David Starr Jordan"),
+        links,
+        picture("about", "Quiet clusters, clean data, useful code. " + " ".join(ABOUT)),
+        f'<a href="{search}">{picture("oss", "In the open: recent pull requests to open source projects.")}</a>',
+        picture("toolbox", "Toolbox: " + ", ".join(n for _, items in STACK for _, n in items) + "."),
+        '<img align="top" alt="Building the platforms that keep code and data moving." src="./assets/footer.svg" width="100%" />',
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def main() -> None:
@@ -371,13 +417,17 @@ def main() -> None:
     for old in ASSETS.glob("*.svg"):
         if not old.name.startswith("oss-"):
             old.unlink()
+    widths = []
     for theme in THEMES:
         (ASSETS / f"hero-{theme}.svg").write_text(hero(theme))
         (ASSETS / f"about-{theme}.svg").write_text(about(theme))
         (ASSETS / f"toolbox-{theme}.svg").write_text(toolbox(theme))
-        for slug, label, filled in BUTTONS:
-            (ASSETS / f"btn-{slug}-{theme}.svg").write_text(button(label, filled, theme))
+        pieces = link_strip(theme)
+        for i, (pw, image) in enumerate(pieces):
+            (ASSETS / f"link-{i + 1}-{theme}.svg").write_text(image)
+        widths = [pw for pw, _ in pieces]
     (ASSETS / "footer.svg").write_text(footer())
+    (ROOT / "README.md").write_text(readme(widths))
     for f in sorted(ASSETS.glob("*.svg")):
         print(f"{f.stat().st_size / 1024:7.1f} KB  {f.name}")
 

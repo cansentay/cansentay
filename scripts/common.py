@@ -58,8 +58,42 @@ def svg(width: int, height: int, body: str, label: str, faces=(), css: str = "")
             f"<title>{escape(label)}</title><style>{style}</style>{body}</svg>\n")
 
 
-def panel(width: int, height: int, fill: str, edge: str, rx: int = 28) -> str:
-    return f'<rect x=".5" y=".5" width="{width - 1}" height="{height - 1}" rx="{rx}" fill="{fill}" stroke="{edge}"/>'
+RADIUS = 28
+
+
+def shape(width: float, height: float, top: bool = False, bottom: bool = False) -> str:
+    """Outline of one section. Sections stack into a single page, so only its outer corners are rounded."""
+    rt, rb = (RADIUS if top else 0), (RADIUS if bottom else 0)
+    d = f"M0 {rt}" + (f"A{rt} {rt} 0 0 1 {rt} 0" if rt else "") + f"H{width - rt}"
+    d += (f"A{rt} {rt} 0 0 1 {width} {rt}" if rt else "") + f"V{height - rb}"
+    d += (f"A{rb} {rb} 0 0 1 {width - rb} {height}" if rb else "") + f"H{rb}"
+    d += (f"A{rb} {rb} 0 0 1 0 {height - rb}" if rb else "") + "Z"
+    return d
+
+
+def panel(width: float, height: float, fill: str, edge: str, top: bool = False, bottom: bool = False,
+          left: bool = True, right: bool = True, under: str | None = None) -> str:
+    """Section background plus the page's outer edge. `under` shows through rounded bottom corners."""
+    rt, rb = (RADIUS if top else 0), (RADIUS if bottom else 0)
+    out = [f'<rect width="{width}" height="{height}" fill="{under}"/>'] if under else []
+    out.append(f'<path d="{shape(width, height, top, bottom)}" fill="{fill}"/>')
+    lines = []
+    if left:
+        lines.append(f"M.5 {rt or 0}V{height - rb}")
+    if right:
+        lines.append(f"M{width - .5} {rt or 0}V{height - rb}")
+    if top:
+        lines.append(f"M.5 {rt}A{rt - .5} {rt - .5} 0 0 1 {rt} .5H{width - rt}A{rt - .5} {rt - .5} 0 0 1 {width - .5} {rt}")
+    if bottom:
+        lines.append(f"M.5 {height - rb}A{rb - .5} {rb - .5} 0 0 0 {rb} {height - .5}H{width - rb}"
+                     f"A{rb - .5} {rb - .5} 0 0 0 {width - .5} {height - rb}")
+    if lines:
+        out.append(f'<path d="{"".join(lines)}" fill="none" stroke="{edge}"/>')
+    return "".join(out)
+
+
+def frame_clip(width: float, height: float, top: bool = False, bottom: bool = False) -> str:
+    return f'<clipPath id="frame"><path d="{shape(width, height, top, bottom)}"/></clipPath>'
 
 
 def reveal_css(faint: str, ink: str) -> str:

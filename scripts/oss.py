@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 from html import escape
 
-from common import AMBIENT_CSS, ASSETS, THEMES, cloud, panel, svg, twinkle
+from common import AMBIENT_CSS, ASSETS, THEMES, cloud, frame_clip, panel, svg, twinkle
 
 USER = "cansentay"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -95,7 +95,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
     corner = cloud(random.Random(53), [(1000, 64, 220, 48, 2), (1110, 130, 85, 40, 1)], 2000, radii=(0.75, 0.95, 1.2))
     body = [panel(W, h, t["paper"], t["edge"]),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
-            f'<clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
+            f'{frame_clip(W, h)}</defs>',
             f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(corner, t["ink"], 0.55)}</g></g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">In the open</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">{escape(summary)}</text>',
