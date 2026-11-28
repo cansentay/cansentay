@@ -35,11 +35,11 @@ Focus:
 ### ⚡ Impact
 
 <p align="center">
-  <img src="https://img.shields.io/badge/production%20clusters-15-00D9FF?style=for-the-badge&labelColor=0d1117&logo=kubernetes&logoColor=white" alt="15 production clusters" />
+  <img src="https://img.shields.io/badge/prod%20clusters-15-00D9FF?style=for-the-badge&labelColor=0d1117&logo=kubernetes&logoColor=white" alt="15 production clusters" />
   <img src="https://img.shields.io/badge/microservices-40%2B-00D9FF?style=for-the-badge&labelColor=0d1117&logo=docker&logoColor=white" alt="40+ microservices" />
-  <img src="https://img.shields.io/badge/incident%20detection-~45%25%20faster-00D9FF?style=for-the-badge&labelColor=0d1117&logo=prometheus&logoColor=white" alt="~45% faster incident detection" />
+  <img src="https://img.shields.io/badge/MTTD-~45%25%20lower-00D9FF?style=for-the-badge&labelColor=0d1117&logo=prometheus&logoColor=white" alt="~45% lower mean time to detect" />
+  <img src="https://img.shields.io/badge/vuln%20fix%20time-~50%25%20lower-00D9FF?style=for-the-badge&labelColor=0d1117&logo=sonarqubeserver&logoColor=white" alt="~50% lower vulnerability remediation time" />
   <br />
-  <img src="https://img.shields.io/badge/vuln%20remediation-~50%25%20faster-00D9FF?style=for-the-badge&labelColor=0d1117&logo=sonarqubeserver&logoColor=white" alt="~50% faster vulnerability remediation" />
   <img src="https://img.shields.io/badge/mTLS%20services-60%2B-00D9FF?style=for-the-badge&labelColor=0d1117&logo=letsencrypt&logoColor=white" alt="60+ services on mTLS" />
   <img src="https://img.shields.io/badge/kafka-2k%2B%20msg%2Fs-00D9FF?style=for-the-badge&labelColor=0d1117&logo=apachekafka&logoColor=white" alt="Kafka 2k+ msg/s" />
   <img src="https://img.shields.io/badge/GitOps%20clusters-12%2B-00D9FF?style=for-the-badge&labelColor=0d1117&logo=gitlab&logoColor=white" alt="12+ GitOps clusters" />
