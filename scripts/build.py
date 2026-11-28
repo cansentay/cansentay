@@ -1,6 +1,6 @@
-"""Render the profile images (hero, about, toolbox, footer, buttons) for both themes.
+"""Render the profile page images and README.md for both themes.
 
-Needs fontTools to measure text: pip install "fonttools[woff]"
+Needs fontTools to measure text and subset fonts: pip install "fonttools[woff]"
 Usage: python3 scripts/build.py
 """
 
@@ -11,12 +11,17 @@ from html import escape
 
 from fontTools.ttLib import TTFont
 
-from common import (AMBIENT_CSS, ASSETS, FACES, FONTS, HERE, NIGHT, ROOT, THEMES, cloud, dot_paths, frame_clip, panel,
-                    reveal, reveal_css, reveal_loop_css, svg, twinkle)
+from common import (AMBIENT_CSS, ASSETS, FACES, FONTS, HERE, NIGHT, ROOT, THEMES, clear_text_mask, cloud, dot_paths,
+                    frame_clip, panel, reveal, reveal_css, reveal_loop_css, svg, twinkle)
 
 ICONS = json.loads((HERE / "icons.json").read_text())["icons"]
 W = 1200
 EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif"
+
+# The planet sits under the hero and keeps going behind the row of links, so both use one geometry,
+# measured in hero coordinates.
+HERO_H, STRIP_H = 700, 124
+PLANET = {"cx": 600, "cy": 1270, "r": 740, "period": 520, "spin": 70}
 
 _metrics: dict = {}
 
@@ -46,44 +51,65 @@ def arrow(x: float, y: float, color: str) -> str:
 
 # ---------------------------------------------------------------- stipple
 
-def planet_surface(rng: random.Random, cx: float, cy: float, radius: float, bottom: float, period: float, count: int):
-    """Dots for the turning surface: a texture that repeats every `period` px, so sliding it loops seamlessly."""
-    top = cy - radius
+def land(x: float, y: float, period: float) -> float:
+    """Smooth 'continents' that repeat every `period` px horizontally."""
+    u = 2 * math.pi * x / period
+    v = 0.5 + 0.28 * math.sin(u + 0.9 * math.sin(y / 37)) + 0.22 * math.sin(2 * u + y / 53 + 1.3)
+    return min(1.0, max(0.0, (v - 0.47) / 0.24))
+
+
+def planet_surface(rng: random.Random, y0: float, y1: float, count: int, x_range=(0, W)):
+    """Dots of the turning surface between hero rows y0..y1, for x (before sliding) in x_range + one period."""
+    p = PLANET
+    top = max(y0, p["cy"] - p["r"])
+    lo, hi = x_range[0] - 2, x_range[1] + p["period"] + 2
     points, tries = [], 0
-    while len(points) < count and tries < count * 40:
+    while len(points) < count and tries < count * 60:
         tries += 1
-        x, y = rng.uniform(cx - radius, cx + radius + period), rng.uniform(top, bottom)
-        half = math.sqrt(max(radius * radius - (y - cy) ** 2, 0))
-        if not (cx - half <= x <= cx + half + period):
+        x, y = rng.uniform(lo, hi), rng.uniform(top, y1)
+        half = math.sqrt(max(p["r"] ** 2 - (y - p["cy"]) ** 2, 0))
+        if not (p["cx"] - half <= x <= p["cx"] + half + p["period"]):
             continue
-        u = 2 * math.pi * x / period
-        land = 0.5 + 0.28 * math.sin(u + 0.9 * math.sin(y / 37)) + 0.22 * math.sin(2 * u + y / 53 + 1.3)
-        land = min(1.0, max(0.0, (land - 0.47) / 0.24))
-        if rng.random() < 0.1 + 0.78 * land:
-            points.append((x, y, rng.choice((0.55, 0.7, 0.7, 0.9))))
+        if rng.random() < 0.1 + 0.78 * land(x, y, p["period"]):
+            points.append((x, y, rng.choice((0.6, 0.75, 0.75, 0.95))))
     return points
 
 
-def planet_rim(rng: random.Random, cx: float, cy: float, radius: float, bottom: float, count: int):
-    """A tight band of dots just inside the edge, so the horizon reads crisply."""
+def planet_rim(rng: random.Random, y0: float, y1: float, count: int):
+    p = PLANET
     points = []
     while len(points) < count:
         angle = rng.uniform(math.pi, 2 * math.pi)
-        r = radius - abs(rng.gauss(0, 6))
-        x, y = cx + r * math.cos(angle), cy + r * math.sin(angle)
-        if y <= bottom:
-            points.append((x, y, rng.choice((0.55, 0.7))))
+        r = p["r"] - abs(rng.gauss(0, 6))
+        x, y = p["cx"] + r * math.cos(angle), p["cy"] + r * math.sin(angle)
+        if y0 <= y <= y1:
+            points.append((x, y, rng.choice((0.6, 0.75))))
     return points
 
 
-def halo(rng: random.Random, cx: float, cy: float, radius: float, count: int):
-    """Loose dust just above the horizon, thinning out with distance."""
+def planet_halo(rng: random.Random, y0: float, y1: float, count: int):
+    """Loose dust just outside the horizon, thinning out with distance."""
+    p = PLANET
     points = []
     while len(points) < count:
-        angle = rng.uniform(math.pi * 1.18, math.pi * 1.82)
-        r = radius + rng.expovariate(1 / 22)
-        points.append((cx + r * math.cos(angle), cy + r * math.sin(angle), rng.choice((0.5, 0.65, 0.8))))
+        angle = rng.uniform(math.pi, 2 * math.pi)
+        r = p["r"] + rng.expovariate(1 / 22)
+        x, y = p["cx"] + r * math.cos(angle), p["cy"] + r * math.sin(angle)
+        if y0 <= y <= y1:
+            points.append((x, y, rng.choice((0.55, 0.7, 0.85))))
     return points
+
+
+def light_gradient(grad_id: str, theme: str, x_offset: float = 0) -> str:
+    """Horizontal light across the planet in page coordinates. Ink dots read as shade on paper and cream dots
+    read as light on ink, so the lit side flips between themes."""
+    lit, far = ("#5E5E5E", "#FFFFFF") if theme == "light" else ("#FFFFFF", "#5A5A5A")
+    return (f'<linearGradient id="{grad_id}" gradientUnits="userSpaceOnUse" x1="{-x_offset}" y1="0" x2="{W - x_offset}" y2="0">'
+            f'<stop offset="0" stop-color="{lit}"/><stop offset=".55" stop-color="#C8C8C8"/><stop offset="1" stop-color="{far}"/></linearGradient>')
+
+
+def shift(points, dx: float, dy: float):
+    return [(x + dx, y + dy, r) for x, y, r in points]
 
 
 def globe_surface(rng: random.Random, cx: float, cy: float, radius: float, period: float, count: int):
@@ -96,27 +122,17 @@ def globe_surface(rng: random.Random, cx: float, cy: float, radius: float, perio
         if not (cx - half <= x <= cx + half + period):
             continue
         u = 2 * math.pi * x / period
-        land = 0.5 + 0.3 * math.sin(u + 1.1 * math.sin(y / 23)) + 0.2 * math.sin(2 * u + y / 31 + 0.7)
-        land = min(1.0, max(0.0, (land - 0.5) / 0.22))
-        if rng.random() < 0.14 + 0.8 * land:
-            points.append((x, y, rng.choice((0.7, 0.85, 1.0))))
+        v = 0.5 + 0.3 * math.sin(u + 1.1 * math.sin(y / 23)) + 0.2 * math.sin(2 * u + y / 31 + 0.7)
+        if rng.random() < 0.14 + 0.8 * min(1.0, max(0.0, (v - 0.5) / 0.22)):
+            points.append((x, y, rng.choice((0.75, 0.9, 1.05))))
     return points
 
 
-def globe_rim(rng: random.Random, cx: float, cy: float, radius: float, count: int):
+def ring(rng: random.Random, cx: float, cy: float, radius: float, count: int, inside: bool):
     points = []
     for _ in range(count):
         angle = rng.uniform(0, 2 * math.pi)
-        r = radius - abs(rng.gauss(0, 3.5))
-        points.append((cx + r * math.cos(angle), cy + r * math.sin(angle), rng.choice((0.55, 0.7))))
-    return points
-
-
-def halo_ring(rng: random.Random, cx: float, cy: float, radius: float, count: int):
-    points = []
-    for _ in range(count):
-        angle = rng.uniform(0, 2 * math.pi)
-        r = radius + 4 + rng.expovariate(1 / 16)
+        r = radius - abs(rng.gauss(0, 3.5)) if inside else radius + 4 + rng.expovariate(1 / 16)
         points.append((cx + r * math.cos(angle), cy + r * math.sin(angle), rng.choice((0.6, 0.75, 0.9))))
     return points
 
@@ -133,66 +149,123 @@ def contours(height: int) -> str:
     return "".join(paths)
 
 
+SPIN_CSS = (f".spin{{animation:spin {PLANET['spin']}s linear infinite}}"
+            f"@keyframes spin{{to{{transform:translateX(-{PLANET['period']}px)}}}}")
+
+
 # ---------------------------------------------------------------- hero
 
 def hero(theme: str) -> str:
     t = THEMES[theme]
-    h = 700
+    h = HERO_H
     rng = random.Random(11)
-    cx, cy, radius, period = 600, 1270, 740, 520
-    surface = planet_surface(rng, cx, cy, radius, h, period, 6200)
-    rim = planet_rim(rng, cx, cy, radius, h, 1300)
-    dust = halo(rng, cx, cy, radius, 650)
-    nebula = cloud(rng, [(600, 255, 380, 150, 3), (260, 330, 150, 90, 1), (950, 200, 170, 90, 1)], 5200, radii=(0.75, 0.95, 1.2))
-    rising = [(rng.uniform(30, W - 30), rng.uniform(0, h), rng.choice((0.7, 0.9, 1.1))) for _ in range(380)]
+    surface = planet_surface(rng, 0, h, 4300)
+    rim = planet_rim(rng, 0, h, 900)
+    halo = planet_halo(rng, 0, h, 460)
+    nebula = cloud(rng, [(600, 255, 380, 150, 3), (260, 330, 150, 90, 1), (950, 200, 170, 90, 1)], 3200, (0.8, 1.0, 1.25))
+    rising = [(rng.uniform(30, W - 30), rng.uniform(0, h), rng.choice((0.75, 0.95, 1.15))) for _ in range(260)]
     rising += [(x, y + h, r) for x, y, r in rising]
 
-    q1, d = reveal("“The world stands aside to let anyone pass", 1.0, 0.1)
+    q1, d = reveal("“The world stands aside to let anyone pass", 0.9, 0.1)
     q2, d = reveal("who knows where he is going.”", d, 0.1)
-    css = reveal_css(t["faint"], t["soft"]) + AMBIENT_CSS + (
-        f".spin{{animation:spin 70s linear infinite}}@keyframes spin{{to{{transform:translateX(-{period}px)}}}}"
+    css = reveal_css(t["faint"], t["soft"]) + AMBIENT_CSS + SPIN_CSS + (
         f".up{{animation:up 90s linear infinite}}@keyframes up{{to{{transform:translateY(-{h}px)}}}}"
         ".sway{animation:sway 16s ease-in-out infinite alternate;transform-origin:600px 350px}"
         "@keyframes sway{from{transform:skewX(-5deg) translateX(-36px)}to{transform:skewX(5deg) translateX(36px)}}")
-    # Ink dots read as shadow on paper, cream dots read as light on ink, so the lit side flips.
-    lit, dark_side = ("#5E5E5E", "#FFFFFF") if theme == "light" else ("#FFFFFF", "#5A5A5A")
 
     body = [
         f'<defs>{frame_clip(W, h, top=True)}'
-        f'<clipPath id="sphere"><circle cx="{cx}" cy="{cy}" r="{radius}"/></clipPath>'
+        f'<clipPath id="sphere"><circle cx="{PLANET["cx"]}" cy="{PLANET["cy"]}" r="{PLANET["r"]}"/></clipPath>'
         f'<radialGradient id="hole" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#000"/>'
         f'<stop offset=".5" stop-color="#000" stop-opacity=".8"/><stop offset="1" stop-color="#fff"/></radialGradient>'
         f'<mask id="edges"><rect width="{W}" height="{h}" fill="url(#hole)"/></mask>'
-        f'<linearGradient id="light" x1="0" x2="1"><stop offset="0" stop-color="{lit}"/><stop offset=".55" stop-color="#C8C8C8"/>'
-        f'<stop offset="1" stop-color="{dark_side}"/></linearGradient>'
+        f'{light_gradient("light", theme)}<mask id="shade"><rect width="{W}" height="{h}" fill="url(#light)"/></mask>'
         f'<radialGradient id="clear" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#222"/><stop offset=".55" stop-color="#555"/>'
         f'<stop offset="1" stop-color="#fff"/></radialGradient><mask id="text"><rect width="{W}" height="{h}" fill="url(#clear)"/></mask>'
-        f'<mask id="shade"><rect width="{W}" height="{h}" fill="url(#light)"/></mask>'
-        f'<linearGradient id="sink" x1="0" y1="0" x2="0" y2="1"><stop offset=".86" stop-color="#fff"/>'
-        f'<stop offset="1" stop-color="#000"/></linearGradient>'
+        f'<linearGradient id="sink" x1="0" y1="0" x2="0" y2="1"><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>'
         f'<mask id="bottom"><rect width="{W}" height="{h}" fill="url(#sink)"/></mask></defs>',
         panel(W, h, t["paper"], t["edge"], top=True),
-        f'<g clip-path="url(#frame)"><g mask="url(#bottom)">'
+        f'<g clip-path="url(#frame)">'
+        f'<g mask="url(#bottom)">'
         f'<g mask="url(#edges)"><g class="sway"><path d="{contours(h)}" fill="none" stroke="{t["ink"]}" stroke-opacity=".11"/></g></g>'
         f'<g mask="url(#text)"><g class="driftA">{twinkle(nebula, t["ink"], 0.55)}</g></g>'
-        f'<g class="up">{twinkle(rising, t["ink"], 0.6)}</g>'
-        f'<g class="rise" style="animation-delay:.3s">'
-        f'<g class="driftB">{twinkle(dust, t["ink"], 0.5)}</g>'
+        f'<g class="up">{twinkle(rising, t["ink"], 0.6)}</g></g>'
+        f'<g class="fade" style="animation-delay:.3s">{twinkle(halo, t["ink"], 0.5)}'
         f'<g clip-path="url(#sphere)"><g mask="url(#shade)"><g class="spin">{dot_paths(surface, t["ink"], 0.85)}</g></g>'
         f'{dot_paths(rim, t["ink"], 0.7)}</g></g>'
-        f"</g></g>",
-        f'<circle cx="70" cy="62" r="7" fill="{t["ink"]}"/>',
-        f'<text x="88" y="69" class="sansm" font-size="20" fill="{t["ink"]}">cansentay</text>',
-        f'<text x="{W - 64}" y="69" text-anchor="end" class="sans" font-size="19" fill="{t["gray"]}">T&#252;rkiye</text>',
-        f'<text x="600" y="290" text-anchor="middle" class="display fade" font-size="128" letter-spacing="-3.5" '
+        f"</g>",
+        f'<text x="600" y="276" text-anchor="middle" class="display fade" font-size="128" letter-spacing="-3.5" '
         f'fill="{t["ink"]}" style="animation-delay:.15s">Can &#350;entay</text>',
-        f'<text x="600" y="362" text-anchor="middle" class="italic" font-size="34" xml:space="preserve">{q1}</text>',
-        f'<text x="600" y="406" text-anchor="middle" class="italic" font-size="34" xml:space="preserve">{q2}</text>',
-        f'<text x="600" y="462" text-anchor="middle" class="sans fade" font-size="19" letter-spacing=".6" '
+        f'<text x="600" y="348" text-anchor="middle" class="italic" font-size="34" xml:space="preserve">{q1}</text>',
+        f'<text x="600" y="392" text-anchor="middle" class="italic" font-size="34" xml:space="preserve">{q2}</text>',
+        f'<text x="600" y="448" text-anchor="middle" class="sans fade" font-size="19" letter-spacing=".6" '
         f'fill="{t["gray"]}" style="animation-delay:{d:.2f}s">&#8212; David Starr Jordan</text>',
     ]
     return svg(W, h, "".join(body), "Can Şentay. “The world stands aside to let anyone pass who knows where he is going.” — David Starr Jordan",
-               faces=("display", "italic", "sans", "sansm"), css=css)
+               faces=("display", "italic", "sans"), css=css)
+
+
+# ---------------------------------------------------------------- links
+
+BUTTONS = [("https://www.linkedin.com/in/sentaycan/", "Get in touch", True),
+           ("https://www.kaggle.com/canentay", "Kaggle", False),
+           ("https://discord.com/users/1549389256764432416", "Discord", False)]
+BUTTON_H, BUTTON_GAP = 54, 12
+
+
+def button_body(label: str, filled: bool, theme: str, x: float, y: float, w: float) -> str:
+    t = THEMES[theme]
+    bg, fg = (t["button"], t["button_text"]) if filled else (t["outline"], t["ink"])
+    edge = f'stroke="{t["outline_edge"]}"' if not filled else ""
+    out = [f'<rect x="{x + .5:.1f}" y="{y + .5}" width="{w - 1}" height="{BUTTON_H - 1}" rx="11" fill="{bg}" {edge}/>',
+           f'<text x="{x + 26:.1f}" y="{y + 34}" class="sansm" font-size="19" fill="{fg}">{escape(label)}</text>']
+    if not filled:
+        out.append(arrow(x + 26 + text_width(label, "sansm", 19) + 11, y + 22.5, fg))
+    return "".join(out)
+
+
+def link_strip(theme: str) -> list[tuple[float, str]]:
+    """The row of links under the hero, cut into one image per link so each stays clickable.
+
+    The cuts fall halfway between buttons and the pieces add up to the full page width. The planet keeps
+    turning behind them, so its horizon runs out to both sides of the row."""
+    t = THEMES[theme]
+    widths = [round(52 + text_width(label, "sansm", 19) + (0 if filled else 22)) for _, label, filled in BUTTONS]
+    x = (W - sum(widths) - BUTTON_GAP * (len(widths) - 1)) / 2
+    starts, cuts = [], [0.0]
+    for i, w in enumerate(widths):
+        starts.append(x)
+        x += w + BUTTON_GAP
+        cuts.append(x - BUTTON_GAP / 2 if i < len(widths) - 1 else W)
+
+    rng = random.Random(17)
+    y0, y1 = HERO_H, HERO_H + STRIP_H
+    surface = planet_surface(rng, y0, y1, 3000)
+    rim = planet_rim(rng, y0, y1, 260)
+    halo = planet_halo(rng, y0, y1, 220)
+    pieces = []
+    for i, (_, label, filled) in enumerate(BUTTONS):
+        x0, x1 = cuts[i], cuts[i + 1]
+        pw = x1 - x0
+        own = [p for p in surface if x0 - 2 <= p[0] <= x1 + PLANET["period"] + 2]
+        near = lambda pts: shift([p for p in pts if x0 - 2 <= p[0] <= x1 + 2], -x0, -y0)
+        body = [
+            f'<defs><clipPath id="sphere"><circle cx="{PLANET["cx"] - x0}" cy="{PLANET["cy"] - y0}" r="{PLANET["r"]}"/></clipPath>'
+            f'{light_gradient("light", theme, x0)}<mask id="shade"><rect width="{pw}" height="{STRIP_H}" fill="url(#light)"/></mask>'
+            f'<linearGradient id="sink" x1="0" y1="0" x2="0" y2="1"><stop offset=".25" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>'
+            f'<mask id="bottom"><rect width="{pw}" height="{STRIP_H}" fill="url(#sink)"/></mask>'
+            f'<radialGradient id="calm" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" '
+            f'gradientTransform="translate({600 - x0} {STRIP_H / 2}) scale(330 64)"><stop offset="0" stop-color="{t["paper"]}" stop-opacity=".95"/>'
+            f'<stop offset=".6" stop-color="{t["paper"]}" stop-opacity=".7"/><stop offset="1" stop-color="{t["paper"]}" stop-opacity="0"/></radialGradient></defs>',
+            panel(pw, STRIP_H, t["paper"], t["edge"], left=i == 0, right=i == len(BUTTONS) - 1),
+            f'<g mask="url(#bottom)"><g class="fade" style="animation-delay:.3s">{twinkle(near(halo), t["ink"], 0.5)}'
+            f'<g clip-path="url(#sphere)"><g mask="url(#shade)"><g class="spin">{dot_paths(shift(own, -x0, -y0), t["ink"], 0.85)}</g></g>'
+            f'{dot_paths(near(rim), t["ink"], 0.7)}</g></g></g>',
+            f'<rect width="{pw}" height="{STRIP_H}" fill="url(#calm)"/>',
+            button_body(label, filled, theme, starts[i] - x0, (STRIP_H - BUTTON_H) / 2, widths[i]),
+        ]
+        pieces.append((pw, svg(round(pw, 2), STRIP_H, "".join(body), label, faces=("sansm",), css=AMBIENT_CSS + SPIN_CSS)))
+    return pieces
 
 
 # ---------------------------------------------------------------- about
@@ -209,8 +282,8 @@ def about(theme: str) -> str:
     t = THEMES[theme]
     h = 480
     rng = random.Random(23)
-    left = cloud(rng, [(150, 250, 120, 100, 2), (250, 400, 100, 50, 1)], 3000, radii=(0.75, 0.95, 1.2))
-    right = cloud(rng, [(1060, 210, 130, 95, 2), (930, 390, 110, 50, 1)], 3000, radii=(0.75, 0.95, 1.2))
+    left = cloud(rng, [(150, 250, 120, 100, 2), (250, 400, 100, 50, 1)], 2000, (0.8, 1.0, 1.25))
+    right = cloud(rng, [(1060, 210, 130, 95, 2), (930, 390, 110, 50, 1)], 2000, (0.8, 1.0, 1.25))
     l1, d = reveal("Quiet clusters, clean data,", 0.4, 0.13)
     l2, d = reveal("useful code.", d, 0.13)
     body = [panel(W, h, t["paper"], t["edge"]),
@@ -285,14 +358,16 @@ def toolbox(theme: str) -> str:
         block.append(hairline(y, 64, W - 64, t["hair"]))
         body.append(f'<g class="fade" style="animation-delay:{0.1 + n * 0.08:.2f}s">{"".join(block)}</g>')
     h = int(y + 48)
-    rng = random.Random(31)
-    corner = cloud(rng, [(1010, 70, 200, 50, 2), (1120, 140, 80, 45, 1)], 2000, radii=(0.75, 0.95, 1.2))
+    # In the light theme the page curves over the dark footer, as on datacurve.ai; in the dark theme the footer
+    # simply continues the page.
+    curve = theme == "light"
+    corner = cloud(random.Random(31), [(1040, 70, 190, 48, 2), (1140, 145, 70, 40, 1)], 1500, (0.8, 1.0, 1.25))
     css = AMBIENT_CSS + (".shine{animation:shine 7s ease-in-out infinite;opacity:.6}"
                          "@keyframes shine{0%,100%{opacity:.6}12%{opacity:1}30%{opacity:.6}}")
-    head = [panel(W, h, t["paper"], t["edge"], bottom=True, under=NIGHT["paper"]),
+    head = [panel(W, h, t["paper"], t["edge"], bottom=curve, under=NIGHT["paper"] if curve else None),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
-            f'{frame_clip(W, h, bottom=True)}</defs>',
-            f'<g clip-path="url(#frame)"><g class="driftB">{twinkle(corner, t["ink"], 0.55)}</g></g>',
+            f'{frame_clip(W, h, bottom=curve)}{clear_text_mask("label", 1040, 106, 210, 46, W, h)}</defs>',
+            f'<g clip-path="url(#frame)"><g mask="url(#label)"><g class="driftB">{twinkle(corner, t["ink"], 0.55)}</g></g></g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">Toolbox</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">things I reach for</text>',
             hairline(164, 64, W - 64, t["hair"])]
@@ -305,17 +380,18 @@ def toolbox(theme: str) -> str:
 STATEMENT = [["Building", "the", "kubernetes", "platforms"], ["that", "keep", "python", "code", "and"], ["pandas", "data", "moving."]]
 
 
-def footer() -> str:
-    n = NIGHT
-    h = 500
+def footer(theme: str) -> str:
+    # Dark theme: the footer continues the page in its own colors. Light theme: a dark band under the curve.
+    n = dict(NIGHT) if theme == "light" else {**NIGHT, "paper": THEMES["dark"]["paper"], "edge": THEMES["dark"]["edge"]}
+    h = 440
     size, x0, chip_w, chip_h = 64, 64, 68, 46
     space = text_width(" ", "display", size)
     rng = random.Random(41)
-    stars = [(rng.uniform(20, W - 20), rng.uniform(20, h - 20), rng.choice((0.6, 0.8, 1.0))) for _ in range(460)]
-    gx, gy, gr, period = 975, 215, 128, 300
-    surface = globe_surface(rng, gx, gy, gr, period, 5600)
-    rim = globe_rim(rng, gx, gy, gr, 1300)
-    glow = halo_ring(rng, gx, gy, gr, 700)
+    stars = [(rng.uniform(20, W - 20), rng.uniform(20, h - 20), rng.choice((0.7, 0.9, 1.1))) for _ in range(360)]
+    gx, gy, gr, period = 975, 205, 128, 300
+    surface = globe_surface(rng, gx, gy, gr, period, 3600)
+    rim = ring(rng, gx, gy, gr, 900, inside=True)
+    glow = ring(rng, gx, gy, gr, 520, inside=False)
     body = [panel(W, h, n["paper"], n["edge"], bottom=True),
             f'<defs>{frame_clip(W, h, bottom=True)}'
             f'<clipPath id="globe"><circle cx="{gx}" cy="{gy}" r="{gr}"/></clipPath>'
@@ -329,7 +405,7 @@ def footer() -> str:
             f'<g mask="url(#lit)">{dot_paths(rim, n["ink"], 0.8)}</g></g></g>']
     delay = 0.3
     for row, tokens in enumerate(STATEMENT):
-        base, x = 152 + row * 88, x0
+        base, x = 142 + row * 88, x0
         for token in tokens:
             if token in ICONS:
                 body.append(f'<g class="bob" style="animation-delay:-{delay:.2f}s">'
@@ -341,53 +417,12 @@ def footer() -> str:
                             f'style="animation-delay:{delay:.2f}s">{escape(token)}</text>')
                 x += text_width(token, "display", size, -1.5) + space
             delay += 0.09
-    body.append(f'<line x1="64" y1="412" x2="{W - 64}" y2="412" stroke="{n["hair"]}"/>')
-    body.append(f'<text x="64" y="458" class="sans" font-size="19" fill="{n["gray"]}">&#169; 2026 Can &#350;entay</text>')
-    body.append(f'<text x="{W - 64}" y="458" text-anchor="end" class="sans" font-size="19" fill="{n["gray"]}">github.com/cansentay</text>')
+    body.append(f'<line x1="64" y1="360" x2="{W - 64}" y2="360" stroke="{n["hair"]}"/>')
+    body.append(f'<text x="64" y="402" class="sans" font-size="19" fill="{n["gray"]}">&#169; 2026 Can &#350;entay</text>')
     css = reveal_loop_css("#3B3833", n["ink"], 18) + AMBIENT_CSS + (
         ".bob{animation:bob 4.5s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-5px)}}"
         f".spin{{animation:spin 40s linear infinite}}@keyframes spin{{to{{transform:translateX(-{period}px)}}}}")
     return svg(W, h, "".join(body), "Building the platforms that keep code and data moving.", faces=("display", "sans"), css=css)
-
-
-# ---------------------------------------------------------------- links
-
-BUTTONS = [("https://www.linkedin.com/in/sentaycan/", "Get in touch", True),
-           ("https://www.kaggle.com/canentay", "Kaggle", False),
-           ("https://discord.com/users/1549389256764432416", "Discord", False)]
-STRIP_H, BUTTON_H, BUTTON_GAP = 124, 54, 12
-
-
-def button_body(label: str, filled: bool, theme: str, x: float, y: float, w: float) -> str:
-    t = THEMES[theme]
-    bg, fg = (t["button"], t["button_text"]) if filled else (t["outline"], t["ink"])
-    edge = f'stroke="{t["outline_edge"]}"' if not filled else ""
-    out = [f'<rect x="{x + .5:.1f}" y="{y + .5}" width="{w - 1}" height="{BUTTON_H - 1}" rx="11" fill="{bg}" {edge}/>',
-           f'<text x="{x + 26:.1f}" y="{y + 34}" class="sansm" font-size="19" fill="{fg}">{escape(label)}</text>']
-    if not filled:
-        out.append(arrow(x + 26 + text_width(label, "sansm", 19) + 11, y + 22.5, fg))
-    return "".join(out)
-
-
-def link_strip(theme: str) -> list[tuple[float, str]]:
-    """The row of links under the hero, cut into one image per link so each stays clickable.
-
-    The cuts fall halfway between buttons, and the pieces add up to the full page width."""
-    t = THEMES[theme]
-    widths = [round(52 + text_width(label, "sansm", 19) + (0 if filled else 22)) for _, label, filled in BUTTONS]
-    x = (W - sum(widths) - BUTTON_GAP * (len(widths) - 1)) / 2
-    starts, cuts = [], [0.0]
-    for i, w in enumerate(widths):
-        starts.append(x)
-        x += w + BUTTON_GAP
-        cuts.append(x - BUTTON_GAP / 2 if i < len(widths) - 1 else W)
-    pieces = []
-    for i, (_, label, filled) in enumerate(BUTTONS):
-        pw = cuts[i + 1] - cuts[i]
-        body = (panel(pw, STRIP_H, t["paper"], t["edge"], left=i == 0, right=i == len(BUTTONS) - 1)
-                + button_body(label, filled, theme, starts[i] - cuts[i], (STRIP_H - BUTTON_H) / 2, widths[i]))
-        pieces.append((pw, svg(round(pw, 2), STRIP_H, body, label, faces=("sansm",))))
-    return pieces
 
 
 # ---------------------------------------------------------------- readme
@@ -410,7 +445,7 @@ def readme(strip_widths: list[float]) -> str:
         picture("about", "Quiet clusters, clean data, useful code. " + " ".join(ABOUT)),
         f'<a href="{search}">{picture("oss", "In the open: recent pull requests to open source projects.")}</a>',
         picture("toolbox", "Toolbox: " + ", ".join(n for _, items in STACK for _, n in items) + "."),
-        '<img align="top" alt="Building the platforms that keep code and data moving." src="./assets/footer.svg" width="100%" />',
+        picture("footer", "Building the platforms that keep code and data moving."),
     ]
     return "\n".join(lines) + "\n"
 
@@ -425,14 +460,17 @@ def main() -> None:
         (ASSETS / f"hero-{theme}.svg").write_text(hero(theme))
         (ASSETS / f"about-{theme}.svg").write_text(about(theme))
         (ASSETS / f"toolbox-{theme}.svg").write_text(toolbox(theme))
+        (ASSETS / f"footer-{theme}.svg").write_text(footer(theme))
         pieces = link_strip(theme)
-        for i, (pw, image) in enumerate(pieces):
+        for i, (_, image) in enumerate(pieces):
             (ASSETS / f"link-{i + 1}-{theme}.svg").write_text(image)
         widths = [pw for pw, _ in pieces]
-    (ASSETS / "footer.svg").write_text(footer())
     (ROOT / "README.md").write_text(readme(widths))
-    for f in sorted(ASSETS.glob("*.svg")):
+    total = 0
+    for f in sorted(ASSETS.glob("*-dark.svg")):
+        total += f.stat().st_size
         print(f"{f.stat().st_size / 1024:7.1f} KB  {f.name}")
+    print(f"{total / 1024:7.1f} KB  dark page total")
 
 
 if __name__ == "__main__":

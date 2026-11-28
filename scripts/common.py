@@ -1,8 +1,9 @@
 """Palette, fonts and the SVG wrapper shared by build.py and oss.py."""
 
 import base64
+import re
 from functools import cache
-from html import escape
+from html import escape, unescape
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -43,16 +44,41 @@ BASE_CSS = """
 """
 
 
+def _font_bytes(filename: str, chars: str) -> bytes:
+    """The font cut down to `chars` when fontTools is around, otherwise the whole stored subset."""
+    data = (FONTS / f"{filename}.woff2").read_bytes()
+    try:
+        import io
+
+        from fontTools import subset
+        from fontTools.ttLib import TTFont
+    except ImportError:
+        return data
+    font = TTFont(io.BytesIO(data))
+    options = subset.Options()
+    options.flavor = "woff2"
+    options.layout_features = ["kern", "liga", "calt", "ccmp", "locl", "mark", "mkmk"]
+    sub = subset.Subsetter(options)
+    sub.populate(text=chars + " ")
+    sub.subset(font)
+    out = io.BytesIO()
+    font.flavor = "woff2"
+    font.save(out)
+    return out.getvalue()
+
+
 @cache
-def font_css(face: str) -> str:
+def font_css(face: str, chars: str = "") -> str:
     filename, fallback = FACES[face]
-    data = base64.b64encode((FONTS / f"{filename}.woff2").read_bytes()).decode()
+    data = base64.b64encode(_font_bytes(filename, chars) if chars else (FONTS / f"{filename}.woff2").read_bytes()).decode()
     return (f"@font-face{{font-family:'cs-{face}';src:url(data:font/woff2;base64,{data}) format('woff2')}}"
             f".{face}{{font-family:'cs-{face}',{fallback}}}")
 
 
-def svg(width: int, height: int, body: str, label: str, faces=(), css: str = "") -> str:
-    style = "".join(font_css(f) for f in faces) + BASE_CSS + css
+def svg(width: float, height: float, body: str, label: str, faces=(), css: str = "") -> str:
+    # Embed only the glyphs this image shows: the text between tags, entities decoded.
+    chars = "".join(sorted(set(unescape("".join(re.findall(r">([^<]+)<", body))))))
+    style = "".join(font_css(f, chars) for f in faces) + BASE_CSS + css
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
             f'viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
             f"<title>{escape(label)}</title><style>{style}</style>{body}</svg>\n")
@@ -124,7 +150,7 @@ def dot_paths(points, color: str, opacity: float) -> str:
     """Draw many dots cheaply: one path per radius, each dot a zero-length round-capped segment."""
     buckets: dict[float, list[str]] = {}
     for x, y, r in points:
-        buckets.setdefault(r, []).append(f"M{x:.1f} {y:.1f}h0")
+        buckets.setdefault(r, []).append(f"M{x:.0f} {y:.0f}h0")
     return "".join(f'<path d="{"".join(segs)}" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{2 * r}" '
                    f'stroke-linecap="round" fill="none"/>' for r, segs in sorted(buckets.items()))
 
@@ -158,3 +184,12 @@ def reveal(words: str, start: float, step: float = 0.09) -> tuple[str, float]:
         out.append(f'<tspan class="w" style="animation-delay:{start:.2f}s">{escape(word)}{space}</tspan>')
         start += step
     return "".join(out), start
+
+
+def clear_text_mask(mask_id: str, cx: float, cy: float, rx: float, ry: float, width: float, height: float) -> str:
+    """A mask that thins dots out behind a piece of text so it stays readable."""
+    return (f'<radialGradient id="{mask_id}g" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" '
+            f'gradientTransform="translate({cx} {cy}) scale({rx} {ry})"><stop offset="0" stop-color="#000"/>'
+            f'<stop offset=".6" stop-color="#000" stop-opacity=".9"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'
+            f'<mask id="{mask_id}"><rect width="{width}" height="{height}" fill="#fff"/>'
+            f'<rect width="{width}" height="{height}" fill="url(#{mask_id}g)"/></mask>')

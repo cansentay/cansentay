@@ -14,6 +14,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install fontTools (font subsetting)
+        run: python3 -m pip install "fonttools[woff]"
+
       - name: Render the card
         run: python3 scripts/oss.py
         env:

@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 from html import escape
 
-from common import AMBIENT_CSS, ASSETS, THEMES, cloud, frame_clip, panel, svg, twinkle
+from common import AMBIENT_CSS, ASSETS, THEMES, clear_text_mask, cloud, frame_clip, panel, svg, twinkle
 
 USER = "cansentay"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -92,11 +92,11 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
     merged = sum(p["status"] == "merged" for p in prs)
     summary = f"{len(prs)} pull requests across {projects} projects" + (f", {merged} merged" if merged else "")
 
-    corner = cloud(random.Random(53), [(1000, 64, 220, 48, 2), (1110, 130, 85, 40, 1)], 2000, radii=(0.75, 0.95, 1.2))
+    corner = cloud(random.Random(53), [(1010, 66, 210, 46, 2), (1120, 132, 80, 38, 1)], 1500, radii=(0.8, 1.0, 1.25))
     body = [panel(W, h, t["paper"], t["edge"]),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
-            f'{frame_clip(W, h)}</defs>',
-            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(corner, t["ink"], 0.55)}</g></g>',
+            f'{frame_clip(W, h)}{clear_text_mask("label", 960, 106, 290, 46, W, h)}</defs>',
+            f'<g clip-path="url(#frame)"><g mask="url(#label)"><g class="driftA">{twinkle(corner, t["ink"], 0.55)}</g></g></g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">In the open</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">{escape(summary)}</text>',
             f'<line x1="64" y1="{top}" x2="{W - 64}" y2="{top}" stroke="{t["hair"]}"/>']
