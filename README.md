@@ -17,7 +17,7 @@
   <img alt="Things I enjoy building: software, data science and DevSecOps." src="./assets/roles-light.svg" width="100%" />
 </picture>
 
-<br /><br />
+<br />
 
 <a href="https://github.com/search?q=is%3Apr+author%3Acansentay+-user%3Acansentay&type=pullrequests">
   <picture>
@@ -26,14 +26,14 @@
   </picture>
 </a>
 
-<br /><br />
+<br />
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/stack-dark.svg" />
   <img alt="Stuff I use: languages, data and ML, backend, platform, networking, observability, security, CI/CD." src="./assets/stack-light.svg" width="100%" />
 </picture>
 
-<br /><br />
+<br />
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/footer-dark.svg" />

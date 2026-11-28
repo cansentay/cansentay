@@ -9,6 +9,7 @@ Usage: GITHUB_TOKEN=... python3 scripts/oss.py
 import base64
 import json
 import os
+import re
 import urllib.parse
 import urllib.request
 from html import escape
@@ -34,7 +35,9 @@ def api(url: str) -> dict:
 
 
 def avatar(owner: str) -> str:
-    req = urllib.request.Request(f"https://avatars.githubusercontent.com/{owner}?s=80", headers={"User-Agent": "profile-readme"})
+    url = api(f"https://api.github.com/users/{owner}")["avatar_url"]
+    url += ("&" if "?" in url else "?") + "s=80"
+    req = urllib.request.Request(url, headers={"User-Agent": "profile-readme"})
     with urllib.request.urlopen(req, timeout=30) as r:
         data = r.read()
     mime = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
@@ -57,8 +60,30 @@ def pull_requests() -> list[dict]:
     return merged + opened
 
 
-def clip(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+PREFIX = re.compile(r"^(?:\[[^\]]+\]\s*|[A-Za-z][\w-]*(?:\([^)]*\))?!?:\s+)")
+
+
+def clean_title(title: str) -> str:
+    """Drop conventional-commit style prefixes and trailing issue refs, which read as noise here."""
+    title = PREFIX.sub("", title.strip(), count=1)
+    title = re.sub(r"\s*\((?:GH)?#\d+\)\s*$", "", title)
+    return title[:1].upper() + title[1:]
+
+
+def title_spans(title: str, limit: int, code_color: str) -> str:
+    """Render `code` parts in monospace, clipping the visible text to `limit` characters."""
+    out, used = [], 0
+    for n, part in enumerate(title.split("`")):
+        if used >= limit or not part:
+            continue
+        if used + len(part) > limit:
+            part = part[: max(limit - used - 1, 0)].rstrip() + "…"
+        used += len(part)
+        if n % 2:
+            out.append(f'<tspan class="mono" font-size="13.5" fill="{code_color}">{escape(part)}</tspan>')
+        else:
+            out.append(f"<tspan>{escape(part)}</tspan>")
+    return "".join(out)
 
 
 def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
@@ -82,7 +107,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
              f'<circle cx="52" cy="{y + 37}" r="21" fill="{t["tile"]}" stroke="{t["border"]}"/>',
              f'<image href="{avatars[owner]}" x="32" y="{y + 17}" width="40" height="40" clip-path="url(#av{i})"/>',
              f'<text x="90" y="{y + 32}" class="sans" font-size="16.5" font-weight="650" fill="{t["text"]}">{escape(pr["repo"])}</text>',
-             f'<text x="90" y="{y + 56}" class="sans" font-size="14.5" fill="{t["muted"]}">{escape(clip(pr["title"], 100))}</text>',
+             f'<text x="90" y="{y + 56}" class="sans" font-size="14.5" fill="{t["muted"]}" xml:space="preserve">{title_spans(clean_title(pr["title"]), 100, t["text"])}</text>',
              f'<text x="{1200 - 32 - pill_w - 16}" y="{y + 42}" text-anchor="end" class="mono" font-size="14" fill="{t["subtle"]}">#{pr["number"]}</text>',
              f'<rect x="{1200 - 32 - pill_w}" y="{y + 23}" width="{pill_w}" height="28" rx="14" fill="{color}" fill-opacity=".14" stroke="{color}" stroke-opacity=".6"/>',
              f'<circle cx="{1200 - 32 - pill_w + 18}" cy="{y + 37}" r="4" fill="{color}"/>',

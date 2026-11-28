@@ -52,14 +52,26 @@ def luminance(hex_color: str) -> float:
     return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
 
 
+def mix(hex_color: str, other: str, amount: float) -> str:
+    a = [int(hex_color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    b = [int(other.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#" + "".join(f"{round(x + (y - x) * amount):02X}" for x, y in zip(a, b))
+
+
 def brand(slug: str, theme: str) -> str:
-    """Brand color of an icon, swapped for a neutral one when it would vanish on the theme."""
+    """Brand color of an icon, adjusted so it stays readable on the theme's tiles."""
     color = "#" + ICONS[slug]["hex"]
     lum = luminance(color)
-    if theme == "dark" and lum < 0.06:
-        return "#E2E8F0"
-    if theme == "light" and lum > 0.75:
-        return "#334155"
+    if theme == "dark":
+        if lum < 0.03:
+            return "#E2E8F0"
+        if lum < 0.15:
+            return mix(color, "#FFFFFF", 0.45)
+    else:
+        if lum > 0.85:
+            return "#334155"
+        if lum > 0.5:
+            return mix(color, "#000000", 0.3)
     return color
 
 
@@ -213,7 +225,7 @@ STACK = [
     ("Observability", "data", [("prometheus", "Prometheus"), ("grafana", "Grafana"), ("opensearch", "OpenSearch"), ("elasticsearch", "Elastic"), ("kibana", "Kibana"), ("logstash", "Logstash"), ("fluentbit", "Fluent Bit"), ("uptimekuma", "Uptime Kuma")]),
     ("Security", "oss", [("falco", "Falco"), ("WZ", "Wazuh"), ("sonarqubeserver", "SonarQube"), ("SAST", "SAST/DAST"), ("CA", "EJBCA · mTLS")]),
     ("CI/CD & automation", "software", [("gitlab", "GitLab CI"), ("githubactions", "GH Actions"), ("jenkins", "Jenkins"), ("ansible", "Ansible"), ("OPS", "GitOps")]),
-    ("Collaboration", "oss", [("git", "Git"), ("jira", "Jira"), ("confluence", "Confluence")]),
+    ("Collaboration", "oss", [("git", "Git"), ("github", "GitHub"), ("jira", "Jira"), ("confluence", "Confluence")]),
 ]
 
 
