@@ -11,10 +11,12 @@ from html import escape
 
 from fontTools.ttLib import TTFont
 
-from common import ASSETS, FACES, FONTS, HERE, NIGHT, THEMES, panel, reveal, reveal_css, svg
+from common import (AMBIENT_CSS, ASSETS, FACES, FONTS, HERE, NIGHT, THEMES, cloud, dot_paths, panel, reveal,
+                    reveal_css, reveal_loop_css, svg, twinkle)
 
 ICONS = json.loads((HERE / "icons.json").read_text())["icons"]
 W = 1200
+EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif"
 
 _metrics: dict = {}
 
@@ -37,42 +39,40 @@ def hairline(y: float, x1: float, x2: float, color: str) -> str:
     return f'<line x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" stroke="{color}"/>'
 
 
-def arrow(x: float, y: float, color: str, external: bool = True) -> str:
-    if external:
-        return (f'<path d="M{x} {y + 9}l9-9m-6.5 0H{x + 9}v6.5" fill="none" stroke="{color}" '
-                f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')
-    return (f'<path d="M{x} {y + 4.5}h11m-4-4 4 4-4 4" fill="none" stroke="{color}" '
+def arrow(x: float, y: float, color: str) -> str:
+    return (f'<path d="M{x} {y + 9}l9-9m-6.5 0H{x + 9}v6.5" fill="none" stroke="{color}" '
             f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')
 
 
 # ---------------------------------------------------------------- stipple
 
-def dot_paths(points, color: str, opacity: float) -> str:
-    """Draw many dots cheaply: one path per radius, each dot a zero-length round-capped segment."""
-    buckets: dict[float, list[str]] = {}
-    for x, y, r in points:
-        buckets.setdefault(r, []).append(f"M{x:.1f} {y:.1f}h0")
-    return "".join(f'<path d="{"".join(segs)}" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{2 * r}" '
-                   f'stroke-linecap="round" fill="none"/>' for r, segs in sorted(buckets.items()))
-
-
-def planet(rng: random.Random, cx: float, cy: float, radius: float, top: float, bottom: float, count: int):
-    """Stipple the visible cap of a sphere lit from the upper left: darker areas get more dots."""
-    lx, ly, lz = -0.45, -0.7, 0.55
-    norm = math.sqrt(lx * lx + ly * ly + lz * lz)
-    lx, ly, lz = lx / norm, ly / norm, lz / norm
+def planet_surface(rng: random.Random, cx: float, cy: float, radius: float, bottom: float, period: float, count: int):
+    """Dots for the turning surface: a texture that repeats every `period` px, so sliding it loops seamlessly."""
+    top = cy - radius
     points, tries = [], 0
-    while len(points) < count and tries < count * 60:
+    while len(points) < count and tries < count * 40:
         tries += 1
-        x, y = rng.uniform(cx - radius, cx + radius), rng.uniform(top, bottom)
-        dx, dy = (x - cx) / radius, (y - cy) / radius
-        rr = dx * dx + dy * dy
-        if rr > 1:
+        x, y = rng.uniform(cx - radius, cx + radius + period), rng.uniform(top, bottom)
+        half = math.sqrt(max(radius * radius - (y - cy) ** 2, 0))
+        if not (cx - half <= x <= cx + half + period):
             continue
-        light = max(0.0, dx * lx + dy * ly + math.sqrt(1 - rr) * lz)
-        rim = max(0.0, (math.sqrt(rr) - 0.93) / 0.07) * 0.6
-        if rng.random() < min(1.0, 0.03 + 0.95 * (1 - light) ** 1.7 + rim):
-            points.append((x, y, rng.choice((0.55, 0.55, 0.75, 0.75, 0.75, 1.05))))
+        u = 2 * math.pi * x / period
+        land = 0.5 + 0.28 * math.sin(u + 0.9 * math.sin(y / 37)) + 0.22 * math.sin(2 * u + y / 53 + 1.3)
+        land = min(1.0, max(0.0, (land - 0.47) / 0.24))
+        if rng.random() < 0.1 + 0.78 * land:
+            points.append((x, y, rng.choice((0.55, 0.7, 0.7, 0.9))))
+    return points
+
+
+def planet_rim(rng: random.Random, cx: float, cy: float, radius: float, bottom: float, count: int):
+    """A tight band of dots just inside the edge, so the horizon reads crisply."""
+    points = []
+    while len(points) < count:
+        angle = rng.uniform(math.pi, 2 * math.pi)
+        r = radius - abs(rng.gauss(0, 6))
+        x, y = cx + r * math.cos(angle), cy + r * math.sin(angle)
+        if y <= bottom:
+            points.append((x, y, rng.choice((0.55, 0.7))))
     return points
 
 
@@ -81,21 +81,20 @@ def halo(rng: random.Random, cx: float, cy: float, radius: float, count: int):
     points = []
     while len(points) < count:
         angle = rng.uniform(math.pi * 1.18, math.pi * 1.82)
-        dist = rng.expovariate(1 / 22)
-        r = radius + dist
+        r = radius + rng.expovariate(1 / 22)
         points.append((cx + r * math.cos(angle), cy + r * math.sin(angle), rng.choice((0.5, 0.65, 0.8))))
     return points
 
 
-def contours(width: int, height: int) -> str:
+def contours(height: int) -> str:
     """Fine flowing lines for the background."""
     paths = []
-    for i in range(52):
-        x0 = -260 + i * 32
+    for i in range(60):
+        x0 = -420 + i * 32
         amp = 46 + 18 * math.sin(i * 0.6)
         phase = i * 0.21
-        pts = [(x0 + amp * math.sin(y / 190 + phase) + y * 0.42, y) for y in range(-20, height + 40, 16)]
-        paths.append("M" + "L".join(f"{x:.1f} {y}" for x, y in pts))
+        pts = [(x0 + amp * math.sin(y / 190 + phase) + y * 0.42, y) for y in range(-40, height + 60, 20)]
+        paths.append("M" + "L".join(f"{x:.0f} {y}" for x, y in pts))
     return "".join(paths)
 
 
@@ -103,30 +102,43 @@ def contours(width: int, height: int) -> str:
 
 def hero(theme: str) -> str:
     t = THEMES[theme]
-    h = 680
+    h = 700
     rng = random.Random(11)
-    cx, cy, radius = 600, 1250, 720
-    disc = planet(rng, cx, cy, radius, cy - radius, h, 4600)
+    cx, cy, radius, period = 600, 1270, 740, 520
+    surface = planet_surface(rng, cx, cy, radius, h, period, 6200)
+    rim = planet_rim(rng, cx, cy, radius, h, 1300)
     dust = halo(rng, cx, cy, radius, 650)
-    loose = [(rng.uniform(40, W - 40), rng.uniform(140, h - 60), 0.6) for _ in range(140)]
-    loose = [p for p in loose if not (250 < p[0] < 950 and 170 < p[1] < 470)]
+    nebula = cloud(rng, [(600, 255, 340, 115, 3), (330, 330, 150, 80, 1), (880, 210, 160, 80, 1)], 2600)
+    rising = [(rng.uniform(30, W - 30), rng.uniform(0, h), rng.choice((0.5, 0.65, 0.8))) for _ in range(220)]
+    rising += [(x, y + h, r) for x, y, r in rising]
 
     q1, d = reveal("“The world stands aside to let anyone pass", 1.0, 0.1)
     q2, d = reveal("who knows where he is going.”", d, 0.1)
-    css = reveal_css(t["faint"], t["soft"]) + (
-        ".drift{animation:drift 14s ease-in-out infinite alternate}"
-        "@keyframes drift{to{transform:translate(10px,-6px)}}")
+    css = reveal_css(t["faint"], t["soft"]) + AMBIENT_CSS + (
+        f".spin{{animation:spin 70s linear infinite}}@keyframes spin{{to{{transform:translateX(-{period}px)}}}}"
+        f".up{{animation:up 90s linear infinite}}@keyframes up{{to{{transform:translateY(-{h}px)}}}}"
+        ".sway{animation:sway 16s ease-in-out infinite alternate;transform-origin:600px 350px}"
+        "@keyframes sway{from{transform:skewX(-5deg) translateX(-36px)}to{transform:skewX(5deg) translateX(36px)}}")
+    lit = "#5E5E5E" if theme == "light" else "#4A4A4A"
 
     body = [
         f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath>'
-        f'<radialGradient id="hole" cx=".5" cy=".46" r=".62"><stop offset="0" stop-color="#000"/>'
-        f'<stop offset=".55" stop-color="#000" stop-opacity=".85"/><stop offset="1" stop-color="#fff"/></radialGradient>'
-        f'<mask id="edges"><rect width="{W}" height="{h}" fill="url(#hole)"/></mask></defs>',
+        f'<clipPath id="sphere"><circle cx="{cx}" cy="{cy}" r="{radius}"/></clipPath>'
+        f'<radialGradient id="hole" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="#000"/>'
+        f'<stop offset=".5" stop-color="#000" stop-opacity=".8"/><stop offset="1" stop-color="#fff"/></radialGradient>'
+        f'<mask id="edges"><rect width="{W}" height="{h}" fill="url(#hole)"/></mask>'
+        f'<linearGradient id="light" x1="0" x2="1"><stop offset="0" stop-color="{lit}"/><stop offset=".55" stop-color="#C8C8C8"/>'
+        f'<stop offset="1" stop-color="#fff"/></linearGradient>'
+        f'<mask id="shade"><rect width="{W}" height="{h}" fill="url(#light)"/></mask></defs>',
         panel(W, h, t["paper"], t["edge"]),
         f'<g clip-path="url(#frame)">'
-        f'<g class="fade" mask="url(#edges)"><path d="{contours(W, h)}" fill="none" stroke="{t["ink"]}" stroke-opacity=".07"/></g>'
-        f'<g class="drift">{dot_paths(loose, t["ink"], 0.35)}</g>'
-        f'<g class="rise" style="animation-delay:.3s">{dot_paths(dust, t["ink"], 0.45)}{dot_paths(disc, t["ink"], 0.78)}</g>'
+        f'<g mask="url(#edges)"><g class="sway"><path d="{contours(h)}" fill="none" stroke="{t["ink"]}" stroke-opacity=".11"/></g></g>'
+        f'<g class="driftA">{twinkle(nebula, t["ink"], 0.2)}</g>'
+        f'<g class="up">{twinkle(rising, t["ink"], 0.45)}</g>'
+        f'<g class="rise" style="animation-delay:.3s">'
+        f'<g class="driftB">{twinkle(dust, t["ink"], 0.5)}</g>'
+        f'<g clip-path="url(#sphere)"><g mask="url(#shade)"><g class="spin">{dot_paths(surface, t["ink"], 0.85)}</g></g>'
+        f'{dot_paths(rim, t["ink"], 0.7)}</g></g>'
         f"</g>",
         f'<circle cx="70" cy="62" r="7" fill="{t["ink"]}"/>',
         f'<text x="88" y="69" class="sansm" font-size="20" fill="{t["ink"]}">cansentay</text>',
@@ -155,29 +167,36 @@ ABOUT = [
 def about(theme: str) -> str:
     t = THEMES[theme]
     h = 480
-    l1, d = reveal("Quiet clusters, clean data,", 0.2, 0.13)
+    rng = random.Random(23)
+    left = cloud(rng, [(150, 250, 110, 95, 2), (250, 400, 90, 45, 1)], 1500)
+    right = cloud(rng, [(1060, 210, 120, 90, 2), (930, 390, 100, 45, 1)], 1500)
+    l1, d = reveal("Quiet clusters, clean data,", 0.4, 0.13)
     l2, d = reveal("useful code.", d, 0.13)
     body = [panel(W, h, t["paper"], t["edge"]),
+            f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
+            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(left, t["ink"], 0.4)}</g>'
+            f'<g class="driftB">{twinkle(right, t["ink"], 0.4)}</g></g>',
             f'<text x="600" y="168" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l1}</text>',
             f'<text x="600" y="246" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l2}</text>']
     for i, line in enumerate(ABOUT):
         body.append(f'<text x="600" y="{330 + i * 36}" text-anchor="middle" class="sans fade" font-size="24" '
                     f'fill="{t["gray"]}" style="animation-delay:{d + 0.15 + i * 0.08:.2f}s">{escape(line)}</text>')
     return svg(W, h, "".join(body), "Quiet clusters, clean data, useful code. " + " ".join(ABOUT),
-               faces=("text", "sans"), css=reveal_css(t["faint"], t["ink"]))
+               faces=("text", "sans"), css=reveal_loop_css(t["faint"], t["ink"]) + AMBIENT_CSS)
 
 
 # ---------------------------------------------------------------- toolbox
 
+# An item is (simple-icons slug, label), or (emoji, label) for tools without a glyph.
 STACK = [
-    ("Languages", [("python", "Python"), ("go", "Go"), ("typescript", "TypeScript"), ("javascript", "JavaScript"), ("gnubash", "Bash"), (None, "SQL")]),
+    ("Languages", [("python", "Python"), ("go", "Go"), ("typescript", "TypeScript"), ("javascript", "JavaScript"), ("gnubash", "Bash"), ("🗄️", "SQL")]),
     ("Data & ML", [("pandas", "pandas"), ("numpy", "NumPy"), ("scikitlearn", "scikit-learn"), ("tensorflow", "TensorFlow"), ("keras", "Keras"), ("jupyter", "Jupyter"), ("huggingface", "Hugging Face"), ("kaggle", "Kaggle")]),
     ("Backend", [("nodedotjs", "Node.js"), ("express", "Express"), ("flask", "Flask"), ("postgresql", "PostgreSQL"), ("mysql", "MySQL"), ("apachekafka", "Kafka")]),
     ("Platform", [("kubernetes", "Kubernetes"), ("docker", "Docker"), ("helm", "Helm"), ("redhatopenshift", "OpenShift"), ("k3s", "K3s"), ("openstack", "OpenStack"), ("linux", "Linux")]),
     ("Networking", [("cilium", "Cilium"), ("istio", "Istio"), ("traefikproxy", "Traefik"), ("nginx", "NGINX"), ("haproxy", "HAProxy")]),
     ("Observability", [("prometheus", "Prometheus"), ("grafana", "Grafana"), ("opensearch", "OpenSearch"), ("elasticsearch", "Elastic"), ("fluentbit", "Fluent Bit"), ("uptimekuma", "Uptime Kuma")]),
-    ("Security", [("falco", "Falco"), (None, "Wazuh"), ("sonarqubeserver", "SonarQube"), (None, "SAST & DAST"), (None, "mTLS")]),
-    ("Delivery", [("gitlab", "GitLab CI"), ("githubactions", "GitHub Actions"), ("jenkins", "Jenkins"), ("ansible", "Ansible"), (None, "GitOps")]),
+    ("Security", [("falco", "Falco"), ("🛡️", "Wazuh"), ("sonarqubeserver", "SonarQube"), ("🔍", "SAST & DAST")]),
+    ("Delivery", [("gitlab", "GitLab CI"), ("githubactions", "GitHub Actions"), ("jenkins", "Jenkins"), ("ansible", "Ansible")]),
 ]
 
 
@@ -203,35 +222,41 @@ def toolbox(theme: str) -> str:
     t = THEMES[theme]
     size, icon, gap, item_gap, line_h = 22, 21, 11, 34, 52
     x_items, x_max = 300, W - 64
-    body, y = [], 164
+    body, y, idx = [], 164, 0
     for n, (label, items) in enumerate(STACK):
         widths = [icon + gap + text_width(name, "sans", size) for _, name in items]
-        lines = []
-        for idx in wrap_balanced(widths, x_max - x_items, item_gap):
-            x, line = x_items, []
-            for i in idx:
-                line.append((items[i][0], items[i][1], x))
-                x += widths[i] + item_gap
-            lines.append(line)
         block = [f'<text x="64" y="{y + 50}" class="sans" font-size="20" fill="{t["gray"]}">{escape(label)}</text>']
-        for i, line in enumerate(lines):
-            base = y + 50 + i * line_h
-            for slug, name, ix in line:
-                if slug:
-                    block.append(glyph(slug, ix, base - 17, icon, t["ink"], 0.82))
+        lines = wrap_balanced(widths, x_max - x_items, item_gap)
+        for row, members in enumerate(lines):
+            base, x = y + 50 + row * line_h, x_items
+            for i in members:
+                mark, name = items[i]
+                if mark in ICONS:
+                    sign = glyph(mark, x, base - 17, icon, t["ink"], 0.85)
                 else:
-                    block.append(f'<circle cx="{ix + icon / 2}" cy="{base - 6.5}" r="5" fill="none" stroke="{t["ink"]}" stroke-opacity=".6" stroke-width="1.6"/>')
-                block.append(f'<text x="{ix + icon + gap:.1f}" y="{base}" class="sans" font-size="{size}" fill="{t["ink"]}">{escape(name)}</text>')
+                    sign = (f'<text x="{x + icon / 2}" y="{base}" text-anchor="middle" font-size="19" '
+                            f'style="font-family:{EMOJI_FONT}" filter="url(#mono)">{mark}</text>')
+                block.append(f'<g class="shine" style="animation-delay:{idx * 0.14:.2f}s">{sign}</g>')
+                block.append(f'<text x="{x + icon + gap:.1f}" y="{base}" class="sans" font-size="{size}" fill="{t["ink"]}">{escape(name)}</text>')
+                x += widths[i] + item_gap
+                idx += 1
         y += 50 + (len(lines) - 1) * line_h + 32
         block.append(hairline(y, 64, W - 64, t["hair"]))
         body.append(f'<g class="fade" style="animation-delay:{0.1 + n * 0.08:.2f}s">{"".join(block)}</g>')
     h = int(y + 48)
+    rng = random.Random(31)
+    corner = cloud(rng, [(1010, 70, 190, 45, 2), (1120, 140, 70, 40, 1)], 1100)
+    css = AMBIENT_CSS + (".shine{animation:shine 7s ease-in-out infinite;opacity:.6}"
+                         "@keyframes shine{0%,100%{opacity:.6}12%{opacity:1}30%{opacity:.6}}")
     head = [panel(W, h, t["paper"], t["edge"]),
+            '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
+            f'<clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
+            f'<g clip-path="url(#frame)"><g class="driftB">{twinkle(corner, t["ink"], 0.35)}</g></g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">Toolbox</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">things I reach for</text>',
             hairline(164, 64, W - 64, t["hair"])]
     return svg(W, h, "".join(head + body), "Toolbox: " + "; ".join(f"{l}: {', '.join(n for _, n in i)}" for l, i in STACK),
-               faces=("display", "sans"))
+               faces=("display", "sans"), css=css)
 
 
 # ---------------------------------------------------------------- footer
@@ -244,13 +269,19 @@ def footer() -> str:
     h = 500
     size, x0, chip_w, chip_h = 64, 64, 68, 46
     space = text_width(" ", "display", size)
-    body = [panel(W, h, n["paper"], n["edge"])]
-    delay = 0.2
+    rng = random.Random(41)
+    stars = [(rng.uniform(20, W - 20), rng.uniform(20, h - 20), rng.choice((0.5, 0.6, 0.75))) for _ in range(420)]
+    glow = cloud(rng, [(980, 220, 170, 110, 1)], 1400)
+    body = [panel(W, h, n["paper"], n["edge"]),
+            f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
+            f'<g clip-path="url(#frame)">{twinkle(stars, n["ink"], 0.45)}'
+            f'<g class="driftA">{twinkle(glow, n["ink"], 0.3)}</g></g>']
+    delay = 0.3
     for row, tokens in enumerate(STATEMENT):
         base, x = 152 + row * 88, x0
         for token in tokens:
             if token in ICONS:
-                body.append(f'<g class="fade" style="animation-delay:{delay:.2f}s">'
+                body.append(f'<g class="bob" style="animation-delay:-{delay:.2f}s">'
                             f'<rect x="{x:.1f}" y="{base - chip_h + 2}" width="{chip_w}" height="{chip_h}" rx="12" fill="{n["chip"]}"/>'
                             f'{glyph(token, x + (chip_w - 26) / 2, base - chip_h + 2 + (chip_h - 26) / 2, 26, n["ink"])}</g>')
                 x += chip_w + space
@@ -259,20 +290,17 @@ def footer() -> str:
                             f'style="animation-delay:{delay:.2f}s">{escape(token)}</text>')
                 x += text_width(token, "display", size, -1.5) + space
             delay += 0.09
-    links = ["LinkedIn", "Kaggle", "Discord", "Medium"]
-    body.append(f'<text x="980" y="104" class="sans" font-size="19" fill="{n["gray"]}">Elsewhere</text>')
-    for i, link in enumerate(links):
-        body.append(f'<text x="980" y="{144 + i * 36}" class="sans" font-size="22" fill="{n["ink"]}">{link}</text>')
-    body.append(hairline(412, 64, W - 64, n["hair"]))
+    body.append(f'<line x1="64" y1="412" x2="{W - 64}" y2="412" stroke="{n["hair"]}"/>')
     body.append(f'<text x="64" y="458" class="sans" font-size="19" fill="{n["gray"]}">&#169; 2026 Can &#350;entay</text>')
     body.append(f'<text x="{W - 64}" y="458" text-anchor="end" class="sans" font-size="19" fill="{n["gray"]}">github.com/cansentay</text>')
-    return svg(W, h, "".join(body), "Building the platforms that keep code and data moving.",
-               faces=("display", "sans"), css=reveal_css("#3B3833", n["ink"]))
+    css = reveal_loop_css("#3B3833", n["ink"], 18) + AMBIENT_CSS + (
+        ".bob{animation:bob 4.5s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-5px)}}")
+    return svg(W, h, "".join(body), "Building the platforms that keep code and data moving.", faces=("display", "sans"), css=css)
 
 
 # ---------------------------------------------------------------- buttons
 
-BUTTONS = [("linkedin", "Get in touch", True), ("kaggle", "Kaggle", False), ("discord", "Discord", False), ("medium", "Medium", False)]
+BUTTONS = [("linkedin", "Get in touch", True), ("kaggle", "Kaggle", False), ("discord", "Discord", False)]
 
 
 def button(label: str, filled: bool, theme: str) -> str:

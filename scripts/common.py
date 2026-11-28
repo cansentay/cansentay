@@ -67,6 +67,54 @@ def reveal_css(faint: str, ink: str) -> str:
     return f".w{{fill:{faint};animation:ink .7s ease forwards}}@keyframes ink{{to{{fill:{ink}}}}}"
 
 
+def reveal_loop_css(faint: str, ink: str, cycle: int = 16) -> str:
+    """Like reveal_css, but the words fade back and reveal again every `cycle` seconds."""
+    return (f".w{{fill:{faint};animation:inkloop {cycle}s ease infinite}}"
+            f"@keyframes inkloop{{0%{{fill:{faint}}}6%{{fill:{ink}}}84%{{fill:{ink}}}94%{{fill:{faint}}}100%{{fill:{faint}}}}}")
+
+
+# Ambient motion: dots that twinkle and clouds that drift on their own.
+AMBIENT_CSS = """
+.tw1{animation:tw 3.9s ease-in-out infinite alternate}
+.tw2{animation:tw 5.7s ease-in-out -2s infinite alternate}
+.tw3{animation:tw 7.4s ease-in-out -4s infinite alternate}
+@keyframes tw{from{opacity:.2}to{opacity:1}}
+.driftA{animation:driftA 11s ease-in-out infinite alternate}
+.driftB{animation:driftB 14s ease-in-out infinite alternate}
+@keyframes driftA{to{transform:translate(16px,-9px)}}
+@keyframes driftB{to{transform:translate(-14px,8px)}}
+"""
+
+
+def dot_paths(points, color: str, opacity: float) -> str:
+    """Draw many dots cheaply: one path per radius, each dot a zero-length round-capped segment."""
+    buckets: dict[float, list[str]] = {}
+    for x, y, r in points:
+        buckets.setdefault(r, []).append(f"M{x:.1f} {y:.1f}h0")
+    return "".join(f'<path d="{"".join(segs)}" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{2 * r}" '
+                   f'stroke-linecap="round" fill="none"/>' for r, segs in sorted(buckets.items()))
+
+
+def twinkle(points, color: str, opacity: float) -> str:
+    """Split dots into three groups that brighten and dim out of step."""
+    groups = [points[i::3] for i in range(3)]
+    return "".join(f'<g class="tw{i + 1}">{dot_paths(g, color, opacity)}</g>' for i, g in enumerate(groups))
+
+
+def cloud(rng, blobs, count: int, radii=(0.5, 0.65, 0.8)):
+    """Dots scattered around gaussian blobs given as (cx, cy, sx, sy, weight)."""
+    total = sum(b[4] for b in blobs)
+    points = []
+    for _ in range(count):
+        pick = rng.random() * total
+        for cx, cy, sx, sy, weight in blobs:
+            pick -= weight
+            if pick <= 0:
+                break
+        points.append((rng.gauss(cx, sx), rng.gauss(cy, sy), rng.choice(radii)))
+    return points
+
+
 def reveal(words: str, start: float, step: float = 0.09) -> tuple[str, float]:
     """Wrap each word in a tspan with a staggered delay. Returns the spans and the next delay."""
     out = []

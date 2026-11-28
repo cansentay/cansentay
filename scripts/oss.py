@@ -9,12 +9,13 @@ Usage: GITHUB_TOKEN=... python3 scripts/oss.py
 import base64
 import json
 import os
+import random
 import re
 import urllib.parse
 import urllib.request
 from html import escape
 
-from common import ASSETS, THEMES, panel, svg
+from common import AMBIENT_CSS, ASSETS, THEMES, cloud, panel, svg, twinkle
 
 USER = "cansentay"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -91,8 +92,11 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
     merged = sum(p["status"] == "merged" for p in prs)
     summary = f"{len(prs)} pull requests across {projects} projects" + (f", {merged} merged" if merged else "")
 
+    corner = cloud(random.Random(53), [(1000, 64, 210, 42, 2), (1110, 128, 80, 36, 1)], 1000)
     body = [panel(W, h, t["paper"], t["edge"]),
-            '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter></defs>',
+            '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
+            f'<clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
+            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(corner, t["ink"], 0.35)}</g></g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">In the open</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">{escape(summary)}</text>',
             f'<line x1="64" y1="{top}" x2="{W - 64}" y2="{top}" stroke="{t["hair"]}"/>']
@@ -102,7 +106,8 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
         label = "Merged" if pr["status"] == "merged" else "Open"
         label_w = LABEL_WIDTH[label]
         dot = (f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="5" fill="{t["accent"]}"/>' if pr["status"] == "merged"
-               else f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="4.5" fill="none" stroke="{t["gray"]}" stroke-width="1.6"/>')
+               else f'<circle class="pulse" style="animation-delay:-{i * 0.4:.1f}s" cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="4.5" '
+                    f'fill="none" stroke="{t["gray"]}" stroke-width="1.6"/>')
         g = [f'<defs><clipPath id="a{i}"><circle cx="81" cy="{y + 48}" r="17"/></clipPath></defs>',
              f'<image href="{avatars[owner]}" x="64" y="{y + 31}" width="34" height="34" clip-path="url(#a{i})" filter="url(#mono)" opacity=".9"/>',
              f'<circle cx="81" cy="{y + 48}" r="17" fill="none" stroke="{t["hair"]}"/>',
@@ -117,7 +122,8 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
         body.append(f'<g class="fade" style="animation-delay:{0.1 + i * 0.06:.2f}s">{"".join(g)}</g>')
     if not prs:
         body.append(f'<text x="600" y="{top + 56}" text-anchor="middle" class="sans" font-size="20" fill="{t["gray"]}">Nothing here yet.</text>')
-    return svg(W, h, "".join(body), f"In the open: {summary}.", faces=("display", "sans", "sansm"))
+    css = AMBIENT_CSS + ".pulse{animation:pulse 2.8s ease-in-out infinite}@keyframes pulse{50%{stroke-opacity:.2}}"
+    return svg(W, h, "".join(body), f"In the open: {summary}.", faces=("display", "sans", "sansm"), css=css)
 
 
 def main() -> None:

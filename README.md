@@ -6,8 +6,7 @@
 <p align="center">
   <a href="https://www.linkedin.com/in/sentaycan/"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/btn-linkedin-dark.svg" /><img alt="Get in touch on LinkedIn" src="./assets/btn-linkedin-light.svg" height="44" /></picture></a>&nbsp;
   <a href="https://www.kaggle.com/canentay"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/btn-kaggle-dark.svg" /><img alt="Kaggle" src="./assets/btn-kaggle-light.svg" height="44" /></picture></a>&nbsp;
-  <a href="https://discord.com/users/1549389256764432416"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/btn-discord-dark.svg" /><img alt="Discord" src="./assets/btn-discord-light.svg" height="44" /></picture></a>&nbsp;
-  <a href="https://medium.com/@sentaycan5"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/btn-medium-dark.svg" /><img alt="Medium" src="./assets/btn-medium-light.svg" height="44" /></picture></a>
+  <a href="https://discord.com/users/1549389256764432416"><picture><source media="(prefers-color-scheme: dark)" srcset="./assets/btn-discord-dark.svg" /><img alt="Discord" src="./assets/btn-discord-light.svg" height="44" /></picture></a>
 </p>
 
 <picture>
