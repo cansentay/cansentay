@@ -13,7 +13,7 @@ from html import escape
 from fontTools.ttLib import TTFont
 
 from common import (AMBIENT_CSS, ASSETS, FACES, FONTS, HERE, NIGHT, ROOT, THEMES, cloud, dot_paths, frame_clip, panel,
-                    reveal, reveal_css, reveal_loop_css, svg, twinkle, veil)
+                    reveal, reveal_css, reveal_loop_css, svg, veil)
 
 ICONS = json.loads((HERE / "icons.json").read_text())["icons"]
 W = 1200
@@ -22,7 +22,7 @@ EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-se
 # The planet sits under the hero and keeps going behind the row of links, so both use one geometry,
 # measured in hero coordinates.
 HERO_H, STRIP_H = 700, 124
-PLANET = {"cx": 600, "cy": 1270, "r": 740, "period": 520, "spin": 70}
+PLANET = {"cx": 600, "cy": 1270, "r": 740, "period": 520}
 
 _metrics: dict = {}
 
@@ -60,16 +60,16 @@ def land(x: float, y: float, period: float) -> float:
 
 
 def planet_surface(rng: random.Random, y0: float, y1: float, count: int, x_range=(0, W)):
-    """Dots of the turning surface between hero rows y0..y1, for x (before sliding) in x_range + one period."""
+    """Dots of the planet surface between hero rows y0..y1, shaded into continents."""
     p = PLANET
     top = max(y0, p["cy"] - p["r"])
-    lo, hi = x_range[0] - 2, x_range[1] + p["period"] + 2
+    lo, hi = x_range[0] - 2, x_range[1] + 2
     points, tries = [], 0
     while len(points) < count and tries < count * 60:
         tries += 1
         x, y = rng.uniform(lo, hi), rng.uniform(top, y1)
         half = math.sqrt(max(p["r"] ** 2 - (y - p["cy"]) ** 2, 0))
-        if not (p["cx"] - half <= x <= p["cx"] + half + p["period"]):
+        if not (p["cx"] - half <= x <= p["cx"] + half):
             continue
         if rng.random() < 0.1 + 0.78 * land(x, y, p["period"]):
             points.append((x, y, rng.choice((0.6, 0.75, 0.75, 0.95))))
@@ -102,7 +102,7 @@ def planet_halo(rng: random.Random, y0: float, y1: float, count: int):
 
 
 def planet_light(theme: str, x_offset: float, height: float, y_offset: float = 0) -> tuple[str, str]:
-    """Static light across the turning planet, laid over it as a veil in page coordinates. Ink dots read as
+    """Light across the planet, laid over it as a veil in page coordinates. Ink dots read as
     shade on paper and cream dots read as light on ink, so the dimmed side flips between themes."""
     t = THEMES[theme]
     stops = [(0, 0.55), (0.55, 0.18), (1, 0)] if theme == "light" else [(0, 0), (0.55, 0.22), (1, 0.62)]
@@ -114,13 +114,13 @@ def shift(points, dx: float, dy: float):
 
 
 def globe_surface(rng: random.Random, cx: float, cy: float, radius: float, period: float, count: int):
-    """Dots for a whole small sphere whose surface texture repeats every `period` px, for a turning globe."""
+    """Dots for a whole small sphere, shaded into continents."""
     points, tries = [], 0
     while len(points) < count and tries < count * 40:
         tries += 1
-        x, y = rng.uniform(cx - radius, cx + radius + period), rng.uniform(cy - radius, cy + radius)
+        x, y = rng.uniform(cx - radius, cx + radius), rng.uniform(cy - radius, cy + radius)
         half = math.sqrt(max(radius * radius - (y - cy) ** 2, 0))
-        if not (cx - half <= x <= cx + half + period):
+        if not (cx - half <= x <= cx + half):
             continue
         u = 2 * math.pi * x / period
         v = 0.5 + 0.3 * math.sin(u + 1.1 * math.sin(y / 23)) + 0.2 * math.sin(2 * u + y / 31 + 0.7)
@@ -150,17 +150,13 @@ def contours(height: int) -> str:
     return "".join(paths)
 
 
-SPIN_CSS = (f".spin{{animation:spin {PLANET['spin']}s steps({PLANET['period']}) infinite}}"
-            f"@keyframes spin{{to{{transform:translateX(-{PLANET['period']}px)}}}}")
-
-
 # ---------------------------------------------------------------- hero
 
 def hero(theme: str) -> str:
     t = THEMES[theme]
     h = HERO_H
     rng = random.Random(11)
-    surface = planet_surface(rng, 0, h, 3300)
+    surface = planet_surface(rng, 0, h, 2000)
     rim = planet_rim(rng, 0, h, 750)
     halo = planet_halo(rng, 0, h, 380)
     nebula = cloud(rng, [(600, 255, 380, 150, 3), (260, 330, 150, 90, 1), (950, 200, 170, 90, 1)], 2300, (0.8, 1.0, 1.25))
@@ -178,10 +174,10 @@ def hero(theme: str) -> str:
         panel(W, h, t["paper"], t["edge"], top=True),
         f'<g clip-path="url(#frame)">'
         f'<path d="{contours(h)}" fill="none" stroke="{t["ink"]}" stroke-opacity=".1"/>'
-        f'<g class="driftA">{twinkle(nebula, t["ink"], 0.55)}</g>'
+        f'<g class="driftA">{dot_paths(nebula, t["ink"], 0.38)}</g>'
         f'{clear}{sink}'
-        f'<g class="fade" style="animation-delay:.3s">{twinkle(halo, t["ink"], 0.5)}'
-        f'<g clip-path="url(#sphere)"><g class="spin">{dot_paths(surface, t["ink"], 0.85)}</g>'
+        f'<g class="fade" style="animation-delay:.3s">{dot_paths(halo, t["ink"], 0.35)}'
+        f'<g clip-path="url(#sphere)">{dot_paths(surface, t["ink"], 0.85)}'
         f'{dot_paths(rim, t["ink"], 0.7)}{light}</g></g>'
         f"</g>",
         f'<text x="600" y="276" text-anchor="middle" class="display fade" font-size="128" letter-spacing="-3.5" '
@@ -192,7 +188,7 @@ def hero(theme: str) -> str:
         f'fill="{t["gray"]}" style="animation-delay:{d:.2f}s">&#8212; David Starr Jordan</text>',
     ]
     return svg(W, h, "".join(body), "Can Şentay. “The world stands aside to let anyone pass who knows where he is going.” — David Starr Jordan",
-               faces=("display", "italic", "sans"), css=reveal_css(t["faint"], t["soft"]) + AMBIENT_CSS + SPIN_CSS)
+               faces=("display", "italic", "sans"), css=reveal_css(t["faint"], t["soft"]) + AMBIENT_CSS)
 
 
 # ---------------------------------------------------------------- links
@@ -217,8 +213,8 @@ def button_body(label: str, filled: bool, theme: str, x: float, y: float, w: flo
 def link_strip(theme: str) -> list[tuple[float, str]]:
     """The row of links under the hero, cut into one image per link so each stays clickable.
 
-    The cuts fall halfway between buttons and the pieces add up to the full page width. The planet keeps
-    turning behind them, so its horizon runs out to both sides of the row."""
+    The cuts fall halfway between buttons and the pieces add up to the full page width. The planet carries
+    on behind them, so its horizon runs out to both sides of the row."""
     t = THEMES[theme]
     widths = [round(52 + text_width(label, "sansm", 19) + (0 if filled else 22)) for _, label, filled in BUTTONS]
     x = (W - sum(widths) - BUTTON_GAP * (len(widths) - 1)) / 2
@@ -230,14 +226,14 @@ def link_strip(theme: str) -> list[tuple[float, str]]:
 
     rng = random.Random(17)
     y0, y1 = HERO_H, HERO_H + STRIP_H
-    surface = planet_surface(rng, y0, y1, 2100)
+    surface = planet_surface(rng, y0, y1, 1300)
     rim = planet_rim(rng, y0, y1, 200)
     halo = planet_halo(rng, y0, y1, 170)
     pieces = []
     for i, (_, label, filled) in enumerate(BUTTONS):
         x0, x1 = cuts[i], cuts[i + 1]
         pw = x1 - x0
-        own = [p for p in surface if x0 - 2 <= p[0] <= x1 + PLANET["period"] + 2]
+        own = [p for p in surface if x0 - 2 <= p[0] <= x1 + 2]
         near = lambda pts: shift([p for p in pts if x0 - 2 <= p[0] <= x1 + 2], -x0, -y0)
         light_def, light = planet_light(theme, x0, STRIP_H)
         sink_def, sink = veil("sink", t["paper"], [(0, 0), (0.25, 0), (1, 1)], pw, STRIP_H, linear=(0, 0, 0, STRIP_H))
@@ -247,13 +243,13 @@ def link_strip(theme: str) -> list[tuple[float, str]]:
             f'<defs><clipPath id="sphere"><circle cx="{PLANET["cx"] - x0}" cy="{PLANET["cy"] - y0}" r="{PLANET["r"]}"/></clipPath>'
             f'{light_def}{sink_def}{calm_def}</defs>',
             panel(pw, STRIP_H, t["paper"], t["edge"], left=i == 0, right=i == len(BUTTONS) - 1),
-            f'<g class="fade" style="animation-delay:.3s">{twinkle(near(halo), t["ink"], 0.5)}'
-            f'<g clip-path="url(#sphere)"><g class="spin">{dot_paths(shift(own, -x0, -y0), t["ink"], 0.85)}</g>'
+            f'<g class="fade" style="animation-delay:.3s">{dot_paths(near(halo), t["ink"], 0.35)}'
+            f'<g clip-path="url(#sphere)">{dot_paths(shift(own, -x0, -y0), t["ink"], 0.85)}'
             f'{dot_paths(near(rim), t["ink"], 0.7)}{light}</g></g>',
             sink, calm,
             button_body(label, filled, theme, starts[i] - x0, (STRIP_H - BUTTON_H) / 2, widths[i]),
         ]
-        pieces.append((pw, svg(round(pw, 2), STRIP_H, "".join(body), label, faces=("sansm",), css=AMBIENT_CSS + SPIN_CSS)))
+        pieces.append((pw, svg(round(pw, 2), STRIP_H, "".join(body), label, faces=("sansm",))))
     return pieces
 
 
@@ -277,8 +273,8 @@ def about(theme: str) -> str:
     l2, d = reveal("useful code.", d, 0.13)
     body = [panel(W, h, t["paper"], t["edge"]),
             f'<defs>{frame_clip(W, h)}</defs>',
-            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(left, t["ink"], 0.6)}</g>'
-            f'<g class="driftB">{twinkle(right, t["ink"], 0.6)}</g></g>',
+            f'<g clip-path="url(#frame)"><g class="driftA">{dot_paths(left, t["ink"], 0.42)}</g>'
+            f'<g class="driftB">{dot_paths(right, t["ink"], 0.42)}</g></g>',
             f'<text x="600" y="168" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l1}</text>',
             f'<text x="600" y="246" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l2}</text>']
     for i, line in enumerate(ABOUT):
@@ -325,7 +321,7 @@ def toolbox(theme: str) -> str:
     t = THEMES[theme]
     size, icon, gap, item_gap, line_h = 22, 21, 11, 34, 52
     x_items, x_max = 300, W - 64
-    body, y, idx = [], 164, 0
+    body, y = [], 164
     for n, (label, items) in enumerate(STACK):
         widths = [icon + gap + text_width(name, "sans", size) for _, name in items]
         block = [f'<text x="64" y="{y + 50}" class="sans" font-size="20" fill="{t["gray"]}">{escape(label)}</text>']
@@ -342,7 +338,6 @@ def toolbox(theme: str) -> str:
                 block.append(sign)
                 block.append(f'<text x="{x + icon + gap:.1f}" y="{base}" class="sans" font-size="{size}" fill="{t["ink"]}">{escape(name)}</text>')
                 x += widths[i] + item_gap
-                idx += 1
         y += 50 + (len(lines) - 1) * line_h + 32
         block.append(hairline(y, 64, W - 64, t["hair"]))
         body.append(f'<g class="fade" style="animation-delay:{0.1 + n * 0.08:.2f}s">{"".join(block)}</g>')
@@ -352,16 +347,15 @@ def toolbox(theme: str) -> str:
     curve = theme == "light"
     corner = cloud(random.Random(31), [(1040, 70, 190, 48, 2), (1140, 145, 70, 40, 1)], 900, (0.85, 1.05, 1.3))
     label_def, label_veil = veil("label", t["paper"], [(0, 0.95), (0.6, 0.85), (1, 0)], W, h, radial=(1040, 106, 210, 46))
-    css = AMBIENT_CSS
     head = [panel(W, h, t["paper"], t["edge"], bottom=curve, under=NIGHT["paper"] if curve else None),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
             f'{frame_clip(W, h, bottom=curve)}{label_def}</defs>',
-            f'<g clip-path="url(#frame)"><g class="driftB">{twinkle(corner, t["ink"], 0.55)}</g>{label_veil}</g>',
+            f'<g clip-path="url(#frame)"><g class="driftB">{dot_paths(corner, t["ink"], 0.38)}</g>{label_veil}</g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">Toolbox</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">things I reach for</text>',
             hairline(164, 64, W - 64, t["hair"])]
     return svg(W, h, "".join(head + body), "Toolbox: " + "; ".join(f"{l}: {', '.join(n for _, n in i)}" for l, i in STACK),
-               faces=("display", "sans"), css=css)
+               faces=("display", "sans"), css=AMBIENT_CSS)
 
 
 # ---------------------------------------------------------------- footer
@@ -378,15 +372,15 @@ def footer(theme: str) -> str:
     rng = random.Random(41)
     stars = [(rng.uniform(20, W - 20), rng.uniform(20, h - 20), rng.choice((0.75, 0.95, 1.15))) for _ in range(240)]
     gx, gy, gr, period = 975, 205, 128, 300
-    surface = globe_surface(rng, gx, gy, gr, period, 2500)
+    surface = globe_surface(rng, gx, gy, gr, period, 1500)
     rim = ring(rng, gx, gy, gr, 650, inside=True)
     glow = ring(rng, gx, gy, gr, 380, inside=False)
     sun_def, sun = veil("sun", n["paper"], [(0, 0), (0.6, 0.3), (1, 0.62)], W, h, radial=(gx - gr * 0.4, gy - gr * 0.45, gr * 1.9, gr * 1.9))
     body = [panel(W, h, n["paper"], n["edge"], bottom=True),
             f'<defs>{frame_clip(W, h, bottom=True)}<clipPath id="globe"><circle cx="{gx}" cy="{gy}" r="{gr + 1}"/></clipPath>{sun_def}</defs>',
-            f'<g clip-path="url(#frame)">{twinkle(stars, n["ink"], 0.5)}'
-            f'<g class="driftA">{twinkle(glow, n["ink"], 0.45)}</g>'
-            f'<g class="fade" style="animation-delay:.4s"><g clip-path="url(#globe)"><g class="spin">{dot_paths(surface, n["ink"], 0.9)}</g>'
+            f'<g clip-path="url(#frame)"><g class="driftB">{dot_paths(stars, n["ink"], 0.35)}</g>'
+            f'<g class="driftA">{dot_paths(glow, n["ink"], 0.32)}</g>'
+            f'<g class="fade" style="animation-delay:.4s"><g clip-path="url(#globe)">{dot_paths(surface, n["ink"], 0.9)}'
             f'{dot_paths(rim, n["ink"], 0.8)}{sun}</g></g></g>']
     delay = 0.3
     for row, tokens in enumerate(STATEMENT):
@@ -404,8 +398,7 @@ def footer(theme: str) -> str:
             delay += 0.09
     body.append(f'<line x1="64" y1="360" x2="{W - 64}" y2="360" stroke="{n["hair"]}"/>')
     body.append(f'<text x="64" y="402" class="sans" font-size="19" fill="{n["gray"]}">&#169; 2026 Can &#350;entay</text>')
-    css = reveal_loop_css("#3B3833", n["ink"], 18) + AMBIENT_CSS + (
-        f".spin{{animation:spin 40s steps({period}) infinite}}@keyframes spin{{to{{transform:translateX(-{period}px)}}}}")
+    css = reveal_loop_css("#3B3833", n["ink"], 18) + AMBIENT_CSS
     return svg(W, h, "".join(body), "Building the platforms that keep code and data moving.", faces=("display", "sans"), css=css)
 
 

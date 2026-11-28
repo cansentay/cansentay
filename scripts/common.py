@@ -133,15 +133,11 @@ def reveal_loop_css(faint: str, ink: str, cycle: int = 16) -> str:
             f"@keyframes inkloop{{0%{{fill:{faint}}}6%{{fill:{ink}}}84%{{fill:{ink}}}94%{{fill:{faint}}}100%{{fill:{faint}}}}}")
 
 
-# Ambient motion. Every animation in an SVG <img> repaints the whole image, so motion runs in steps: a few
-# repaints a second instead of sixty, which reads the same for slow drift and twinkle but costs a fraction.
+# Ambient motion: dots drift slowly and nothing else moves. Every animation in an SVG <img> repaints the whole
+# image, so the drift runs in quarter-pixel steps a few times a second instead of sixty.
 AMBIENT_CSS = """
-.tw1{animation:tw 4s steps(4) infinite alternate}
-.tw2{animation:tw 5.6s steps(4) -2s infinite alternate}
-.tw3{animation:tw 7.2s steps(4) -4s infinite alternate}
-@keyframes tw{from{opacity:.25}to{opacity:1}}
-.driftA{animation:driftA 12s steps(12) infinite alternate}
-.driftB{animation:driftB 15s steps(12) infinite alternate}
+.driftA{animation:driftA 14s steps(56) infinite alternate}
+.driftB{animation:driftB 17s steps(56) infinite alternate}
 @keyframes driftA{to{transform:translate(14px,-8px)}}
 @keyframes driftB{to{transform:translate(-12px,7px)}}
 """
@@ -154,12 +150,6 @@ def dot_paths(points, color: str, opacity: float) -> str:
         buckets.setdefault(r, []).append(f"M{x:.0f} {y:.0f}h0")
     return "".join(f'<path d="{"".join(segs)}" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{2 * r}" '
                    f'stroke-linecap="round" fill="none"/>' for r, segs in sorted(buckets.items()))
-
-
-def twinkle(points, color: str, opacity: float) -> str:
-    """Split dots into three groups that brighten and dim out of step."""
-    groups = [points[i::3] for i in range(3)]
-    return "".join(f'<g class="tw{i + 1}">{dot_paths(g, color, opacity)}</g>' for i, g in enumerate(groups))
 
 
 def cloud(rng, blobs, count: int, radii=(0.5, 0.65, 0.8)):

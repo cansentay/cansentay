@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 from html import escape
 
-from common import AMBIENT_CSS, ASSETS, THEMES, cloud, frame_clip, panel, svg, twinkle, veil
+from common import AMBIENT_CSS, ASSETS, THEMES, cloud, dot_paths, frame_clip, panel, svg, veil
 
 USER = "cansentay"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
@@ -97,7 +97,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
     body = [panel(W, h, t["paper"], t["edge"]),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
             f'{frame_clip(W, h)}{label_def}</defs>',
-            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(corner, t["ink"], 0.55)}</g>{label_veil}</g>',
+            f'<g clip-path="url(#frame)"><g class="driftA">{dot_paths(corner, t["ink"], 0.38)}</g>{label_veil}</g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">In the open</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">{escape(summary)}</text>',
             f'<line x1="64" y1="{top}" x2="{W - 64}" y2="{top}" stroke="{t["hair"]}"/>']
@@ -107,7 +107,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
         label = "Merged" if pr["status"] == "merged" else "Open"
         label_w = LABEL_WIDTH[label]
         dot = (f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="5" fill="{t["accent"]}"/>' if pr["status"] == "merged"
-               else f'<circle class="pulse" style="animation-delay:-{i * 0.4:.1f}s" cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="4.5" '
+               else f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="4.5" '
                     f'fill="none" stroke="{t["gray"]}" stroke-width="1.6"/>')
         g = [f'<defs><clipPath id="a{i}"><circle cx="81" cy="{y + 48}" r="17"/></clipPath></defs>',
              f'<image href="{avatars[owner]}" x="64" y="{y + 31}" width="34" height="34" clip-path="url(#a{i})" filter="url(#mono)" opacity=".9"/>',
@@ -123,8 +123,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
         body.append(f'<g class="fade" style="animation-delay:{0.1 + i * 0.06:.2f}s">{"".join(g)}</g>')
     if not prs:
         body.append(f'<text x="600" y="{top + 56}" text-anchor="middle" class="sans" font-size="20" fill="{t["gray"]}">Nothing here yet.</text>')
-    css = AMBIENT_CSS + ".pulse{animation:pulse 2.8s steps(2) infinite}@keyframes pulse{50%{stroke-opacity:.25}}"
-    return svg(W, h, "".join(body), f"In the open: {summary}.", faces=("display", "sans", "sansm"), css=css)
+    return svg(W, h, "".join(body), f"In the open: {summary}.", faces=("display", "sans", "sansm"), css=AMBIENT_CSS)
 
 
 def main() -> None:
