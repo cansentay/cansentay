@@ -99,7 +99,7 @@ def globe_surface(rng: random.Random, cx: float, cy: float, radius: float, perio
         land = 0.5 + 0.3 * math.sin(u + 1.1 * math.sin(y / 23)) + 0.2 * math.sin(2 * u + y / 31 + 0.7)
         land = min(1.0, max(0.0, (land - 0.5) / 0.22))
         if rng.random() < 0.14 + 0.8 * land:
-            points.append((x, y, rng.choice((0.6, 0.75, 0.9))))
+            points.append((x, y, rng.choice((0.7, 0.85, 1.0))))
     return points
 
 
@@ -310,14 +310,14 @@ def footer() -> str:
     rng = random.Random(41)
     stars = [(rng.uniform(20, W - 20), rng.uniform(20, h - 20), rng.choice((0.6, 0.8, 1.0))) for _ in range(460)]
     gx, gy, gr, period = 975, 215, 128, 300
-    surface = globe_surface(rng, gx, gy, gr, period, 3400)
-    rim = globe_rim(rng, gx, gy, gr, 900)
+    surface = globe_surface(rng, gx, gy, gr, period, 5600)
+    rim = globe_rim(rng, gx, gy, gr, 1300)
     glow = halo_ring(rng, gx, gy, gr, 700)
     body = [panel(W, h, n["paper"], n["edge"]),
             f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath>'
             f'<clipPath id="globe"><circle cx="{gx}" cy="{gy}" r="{gr}"/></clipPath>'
             f'<radialGradient id="sun" cx=".3" cy=".28" r=".85"><stop offset="0" stop-color="#fff"/>'
-            f'<stop offset=".6" stop-color="#9A9A9A"/><stop offset="1" stop-color="#2E2E2E"/></radialGradient>'
+            f'<stop offset=".6" stop-color="#B4B4B4"/><stop offset="1" stop-color="#585858"/></radialGradient>'
             f'<mask id="lit"><rect x="{gx - gr}" y="{gy - gr}" width="{2 * gr}" height="{2 * gr}" fill="url(#sun)"/></mask></defs>',
             f'<g clip-path="url(#frame)">{twinkle(stars, n["ink"], 0.5)}'
             f'<g class="driftA">{twinkle(glow, n["ink"], 0.45)}</g>'
