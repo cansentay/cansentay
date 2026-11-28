@@ -41,7 +41,9 @@ engineer:
 | [Helm](https://github.com/helm/helm-www) | [Document that CRDs in `templates/` are deleted on uninstall](https://github.com/helm/helm-www/pull/2384) | ![](https://img.shields.io/github/pulls/detail/state/helm/helm-www/2384?label=&style=flat-square) |
 | [Grafana Tempo chart](https://github.com/grafana-community/helm-charts) | [TCP liveness probe for memcached instead of `pgrep`](https://github.com/grafana-community/helm-charts/pull/1052) | ![](https://img.shields.io/github/pulls/detail/state/grafana-community/helm-charts/1052?label=&style=flat-square) |
 | [ansible-lint](https://github.com/ansible/ansible-lint) | [Ignore templated values of list options with choices](https://github.com/ansible/ansible-lint/pull/5271) | ![](https://img.shields.io/github/pulls/detail/state/ansible/ansible-lint/5271?label=&style=flat-square) |
+| [ansible-lint](https://github.com/ansible/ansible-lint) | [Warn when `-r` disables the embedded rules or `-R` has no effect](https://github.com/ansible/ansible-lint/pull/5272) | ![](https://img.shields.io/github/pulls/detail/state/ansible/ansible-lint/5272?label=&style=flat-square) |
 | [pandas](https://github.com/pandas-dev/pandas) | [Document how `astype(str)` formats datetimes](https://github.com/pandas-dev/pandas/pull/72402) | ![](https://img.shields.io/github/pulls/detail/state/pandas-dev/pandas/72402?label=&style=flat-square) |
+| [Bokeh](https://github.com/bokeh/bokeh) | [Keep `Toolbar.active_*` in sync when tools are toggled](https://github.com/bokeh/bokeh/pull/15862) | ![](https://img.shields.io/github/pulls/detail/state/bokeh/bokeh/15862?label=&style=flat-square) |
 
 ---
 
