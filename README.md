@@ -1,9 +1,9 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0f2027,50:203a43,100:2c5364&height=230&section=header&text=Can%20%C5%9Eentay&fontSize=62&fontColor=ffffff&fontAlignY=36&desc=DevSecOps%20Platform%20Engineer%20%C2%B7%20Open%20Source%20Contributor&descSize=20&descAlignY=57&animation=twinkling" width="100%" alt="Can Şentay" />
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:0f2027,50:203a43,100:2c5364&height=230&section=header&text=Can%20%C5%9Eentay&fontSize=62&fontColor=ffffff&fontAlignY=36&desc=Software%20%C2%B7%20Data%20Science%20%C2%B7%20DevSecOps%20%C2%B7%20Open%20Source&descSize=20&descAlignY=57&animation=twinkling" width="100%" alt="Can Şentay" />
 
 <a href="https://github.com/cansentay">
-  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=21&duration=3000&pause=800&color=00D9FF&center=true&vCenter=true&width=820&lines=DevSecOps+Platform+Engineer+%40+DT+Cloud;Kubernetes+%C2%B7+Cilium+eBPF+%C2%B7+Istio+%C2%B7+Strimzi+Kafka;Observability+%2B+runtime+security%3A+Prometheus+%C2%B7+Falco+%C2%B7+Wazuh;Open+source%3A+Prefect+%C2%B7+Hugging+Face+%C2%B7+Helm+%C2%B7+pandas+%C2%B7+Bokeh" alt="Typing SVG" />
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=600&size=21&duration=3000&pause=800&color=00D9FF&center=true&vCenter=true&width=820&lines=Software+engineer+%C2%B7+Python+%C2%B7+Go+%C2%B7+TypeScript;Data+scientist+%C2%B7+pandas+%C2%B7+scikit-learn+%C2%B7+TensorFlow;DevSecOps+%C2%B7+Kubernetes+%C2%B7+Cilium+eBPF+%C2%B7+Falco+%C2%B7+Kafka;Open+source+%C2%B7+Prefect+%C2%B7+Hugging+Face+%C2%B7+pandas+%C2%B7+Bokeh" alt="Typing SVG" />
 </a>
 
 <p>
@@ -22,28 +22,17 @@
 
 ```console
 $ kubectl get engineer can-sentay -o wide
-NAME         ROLE                          CLUSTERS   SERVICES   TEAMS   LOCATION   STATUS
-can-sentay   DevSecOps Platform Engineer   15         40+        8+      Türkiye    Running
+NAME         ROLES                                 LANGUAGES                  STATUS
+can-sentay   software,data-science,devsecops,oss   python,go,ts,js,bash,sql   Running
 
-$ kubectl describe engineer can-sentay | grep -A4 Focus
+$ kubectl describe engineer can-sentay | grep -A5 Focus
 Focus:
-  Runtime security   Falco · Wazuh · SAST/DAST gates · internal CA with mTLS
-  Networking         Cilium eBPF · Istio · Traefik
-  Observability      Prometheus · Grafana · Alertmanager · Fluent Bit → OpenSearch
+  Software        Python · Go · TypeScript · Node.js · Flask · REST APIs
+  Data & ML       pandas · NumPy · scikit-learn · TensorFlow · Keras · Jupyter
+  Platform        Kubernetes · OpenShift · Cilium eBPF · Istio · Kafka · GitOps
+  Security        Falco · Wazuh · SAST/DAST · SonarQube · mTLS
+  Observability   Prometheus · Grafana · Fluent Bit · OpenSearch
 ```
-
-### ⚡ Impact
-
-<p align="center">
-  <img src="https://img.shields.io/badge/prod%20clusters-15-00D9FF?style=for-the-badge&labelColor=0d1117&logo=kubernetes&logoColor=white" alt="15 production clusters" />
-  <img src="https://img.shields.io/badge/microservices-40%2B-00D9FF?style=for-the-badge&labelColor=0d1117&logo=docker&logoColor=white" alt="40+ microservices" />
-  <img src="https://img.shields.io/badge/MTTD-~45%25%20lower-00D9FF?style=for-the-badge&labelColor=0d1117&logo=prometheus&logoColor=white" alt="~45% lower mean time to detect" />
-  <img src="https://img.shields.io/badge/vuln%20fix%20time-~50%25%20lower-00D9FF?style=for-the-badge&labelColor=0d1117&logo=sonarqubeserver&logoColor=white" alt="~50% lower vulnerability remediation time" />
-  <br />
-  <img src="https://img.shields.io/badge/mTLS%20services-60%2B-00D9FF?style=for-the-badge&labelColor=0d1117&logo=letsencrypt&logoColor=white" alt="60+ services on mTLS" />
-  <img src="https://img.shields.io/badge/kafka-2k%2B%20msg%2Fs-00D9FF?style=for-the-badge&labelColor=0d1117&logo=apachekafka&logoColor=white" alt="Kafka 2k+ msg/s" />
-  <img src="https://img.shields.io/badge/GitOps%20clusters-12%2B-00D9FF?style=for-the-badge&labelColor=0d1117&logo=gitlab&logoColor=white" alt="12+ GitOps clusters" />
-</p>
 
 ---
 
@@ -64,26 +53,40 @@ Focus:
 
 ---
 
-### 💼 Experience
-
-**DevSecOps Platform Engineer** · DT Cloud · *2024 – present*
-- Own the Kubernetes platform on OpenStack behind 8+ engineering teams and 40+ microservices
-- Built the observability and runtime security stack (Prometheus, Grafana, Alertmanager, Falco, Wazuh) across 15 production clusters, cutting time to detect incidents by ~45%
-- Run production Strimzi Kafka (KRaft, mTLS) with 50+ topics and 2,000+ messages per second
-- Added SAST, DAST and SonarQube gates to GitLab CI/CD, cutting vulnerability remediation time by ~50%
-- Own the internal certificate authority (EJBCA) and automated TLS/mTLS for 60+ services
-- GitOps delivery for 12+ clusters with GitLab Agent, nginx to Traefik ingress migration, Cilium eBPF with NetworkPolicy
-
-**Data Analyst** · Madosan · *2023*
-- BI dashboards and KPI models with SQL and Python
-
----
-
 ### 🧰 Stack
 
 <table>
   <tr>
-    <td align="center" width="150"><b>Platform</b></td>
+    <td align="center" width="150"><b>💻 Languages</b></td>
+    <td>
+      <img src="https://skillicons.dev/icons?i=python,go,ts,js,bash&theme=dark" height="40" alt="Python, Go, TypeScript, JavaScript, Bash" />
+      <br />
+      <img src="https://img.shields.io/badge/SQL-336791?style=flat-square&logo=postgresql&logoColor=white" alt="SQL" />
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>🧠 Data &amp; ML</b></td>
+    <td>
+      <img src="https://skillicons.dev/icons?i=anaconda,sklearn,tensorflow&theme=dark" height="40" alt="Anaconda, scikit-learn, TensorFlow" />
+      <br />
+      <img src="https://img.shields.io/badge/pandas-150458?style=flat-square&logo=pandas&logoColor=white" alt="pandas" />
+      <img src="https://img.shields.io/badge/NumPy-013243?style=flat-square&logo=numpy&logoColor=white" alt="NumPy" />
+      <img src="https://img.shields.io/badge/SciPy-8CAAE6?style=flat-square&logo=scipy&logoColor=white" alt="SciPy" />
+      <img src="https://img.shields.io/badge/Keras-D00000?style=flat-square&logo=keras&logoColor=white" alt="Keras" />
+      <img src="https://img.shields.io/badge/Jupyter-F37626?style=flat-square&logo=jupyter&logoColor=white" alt="Jupyter" />
+      <img src="https://img.shields.io/badge/Plotly-3F4F75?style=flat-square&logo=plotly&logoColor=white" alt="Plotly" />
+      <img src="https://img.shields.io/badge/Hugging%20Face-FFD21E?style=flat-square&logo=huggingface&logoColor=black" alt="Hugging Face" />
+      <img src="https://img.shields.io/badge/Kaggle-20BEFF?style=flat-square&logo=kaggle&logoColor=white" alt="Kaggle" />
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>🌐 Backend &amp; data</b></td>
+    <td>
+      <img src="https://skillicons.dev/icons?i=nodejs,express,flask,postgres,mysql&theme=dark" height="40" alt="Node.js, Express, Flask, PostgreSQL, MySQL" />
+    </td>
+  </tr>
+  <tr>
+    <td align="center"><b>☸️ Platform</b></td>
     <td>
       <img src="https://skillicons.dev/icons?i=kubernetes,docker,openstack,redhat,linux&theme=dark" height="40" alt="Kubernetes, Docker, OpenStack, Red Hat, Linux" />
       <br />
@@ -94,7 +97,7 @@ Focus:
     </td>
   </tr>
   <tr>
-    <td align="center"><b>Networking</b></td>
+    <td align="center"><b>🔀 Networking</b></td>
     <td>
       <img src="https://skillicons.dev/icons?i=nginx&theme=dark" height="40" alt="NGINX" />
       <br />
@@ -105,7 +108,7 @@ Focus:
     </td>
   </tr>
   <tr>
-    <td align="center"><b>Observability</b></td>
+    <td align="center"><b>📈 Observability</b></td>
     <td>
       <img src="https://skillicons.dev/icons?i=prometheus,grafana,elasticsearch&theme=dark" height="40" alt="Prometheus, Grafana, Elasticsearch" />
       <br />
@@ -119,7 +122,7 @@ Focus:
     </td>
   </tr>
   <tr>
-    <td align="center"><b>Security</b></td>
+    <td align="center"><b>🛡️ Security</b></td>
     <td>
       <img src="https://img.shields.io/badge/Falco-00AEC7?style=flat-square&logo=falco&logoColor=white" alt="Falco" />
       <img src="https://img.shields.io/badge/Wazuh-3595F9?style=flat-square" alt="Wazuh" />
@@ -129,7 +132,7 @@ Focus:
     </td>
   </tr>
   <tr>
-    <td align="center"><b>CI/CD &amp; automation</b></td>
+    <td align="center"><b>🚀 CI/CD &amp; automation</b></td>
     <td>
       <img src="https://skillicons.dev/icons?i=gitlab,githubactions,jenkins,ansible&theme=dark" height="40" alt="GitLab, GitHub Actions, Jenkins, Ansible" />
       <br />
@@ -137,12 +140,11 @@ Focus:
     </td>
   </tr>
   <tr>
-    <td align="center"><b>Streaming &amp; languages</b></td>
+    <td align="center"><b>📨 Streaming</b></td>
     <td>
-      <img src="https://skillicons.dev/icons?i=kafka,python,bash&theme=dark" height="40" alt="Kafka, Python, Bash" />
+      <img src="https://skillicons.dev/icons?i=kafka&theme=dark" height="40" alt="Kafka" />
       <br />
       <img src="https://img.shields.io/badge/Strimzi%20%C2%B7%20KRaft-231F20?style=flat-square&logo=apachekafka&logoColor=white" alt="Strimzi, KRaft" />
-      <img src="https://img.shields.io/badge/SQL-336791?style=flat-square" alt="SQL" />
     </td>
   </tr>
 </table>
@@ -151,7 +153,7 @@ Focus:
 
 <div align="center">
 
-<i>Secure by default, observable by design.</i>
+<i>Code, data and infrastructure, end to end.</i>
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=0:0f2027,50:203a43,100:2c5364&height=120&section=footer" width="100%" alt="" />
 
