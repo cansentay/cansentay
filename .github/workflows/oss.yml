@@ -8,11 +8,18 @@ on:
 permissions:
   contents: write
 
+# Never let two refreshes race each other to push.
+concurrency:
+  group: oss-card
+  cancel-in-progress: false
+
 jobs:
   render:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
 
       - uses: actions/setup-python@v7
         with:
@@ -26,9 +33,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # main can move while the card renders (or a re-run starts from an old commit), so on a rejected push
+      # take the latest main, render again and retry.
       - name: Commit if it changed
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/oss-*.svg
-          git diff --cached --quiet || { git commit -m "Refresh open source card" && git push; }
+          for attempt in 1 2 3; do
+            git add assets/oss-*.svg
+            git diff --cached --quiet && exit 0
+            git commit -q -m "Refresh open source card"
+            git push origin HEAD:main && exit 0
+            git reset -q --hard HEAD~1
+            git pull -q --ff-only origin main
+            python3 scripts/oss.py
+          done
+          exit 1
