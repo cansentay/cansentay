@@ -428,15 +428,21 @@ def footer(theme: str) -> str:
 
 # ---------------------------------------------------------------- readme
 
-def asset_url(filename: str) -> str:
-    """Relative URL with a content hash, so GitHub's image cache never serves a stale version after a change."""
-    digest = hashlib.sha1((ASSETS / filename).read_bytes()).hexdigest()[:8]
-    return f"./assets/{filename}?v={digest}"
+# Built images get the content hash in their file name: GitHub's raw redirect drops query strings, so a new name
+# is the only way to make a change show up at once instead of after the 5-minute raw cache. The open source card
+# keeps a fixed name because the daily workflow rewrites it in place.
+FILES: dict[str, str] = {"oss-dark": "oss-dark.svg", "oss-light": "oss-light.svg"}
+
+
+def publish(name: str, content: str) -> None:
+    digest = hashlib.sha1(content.encode()).hexdigest()[:8]
+    FILES[name] = f"{name}.{digest}.svg"
+    (ASSETS / FILES[name]).write_text(content)
 
 
 def picture(name: str, alt: str, width: str = "100%") -> str:
-    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="{asset_url(f"{name}-dark.svg")}" />'
-            f'<img align="top" alt="{escape(alt)}" src="{asset_url(f"{name}-light.svg")}" width="{width}" /></picture>')
+    return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="./assets/{FILES[name + "-dark"]}" />'
+            f'<img align="top" alt="{escape(alt)}" src="./assets/{FILES[name + "-light"]}" width="{width}" /></picture>')
 
 
 def readme(strip_widths: list[float]) -> str:
@@ -464,20 +470,17 @@ def main() -> None:
             old.unlink()
     widths = []
     for theme in THEMES:
-        (ASSETS / f"hero-{theme}.svg").write_text(hero(theme))
-        (ASSETS / f"about-{theme}.svg").write_text(about(theme))
-        (ASSETS / f"toolbox-{theme}.svg").write_text(toolbox(theme))
-        (ASSETS / f"footer-{theme}.svg").write_text(footer(theme))
+        publish(f"hero-{theme}", hero(theme))
+        publish(f"about-{theme}", about(theme))
+        publish(f"toolbox-{theme}", toolbox(theme))
+        publish(f"footer-{theme}", footer(theme))
         pieces = link_strip(theme)
         for i, (_, image) in enumerate(pieces):
-            (ASSETS / f"link-{i + 1}-{theme}.svg").write_text(image)
+            publish(f"link-{i + 1}-{theme}", image)
         widths = [pw for pw, _ in pieces]
     (ROOT / "README.md").write_text(readme(widths))
-    total = 0
-    for f in sorted(ASSETS.glob("*-dark.svg")):
-        total += f.stat().st_size
-        print(f"{f.stat().st_size / 1024:7.1f} KB  {f.name}")
-    print(f"{total / 1024:7.1f} KB  dark page total")
+    total = sum((ASSETS / f).stat().st_size for n, f in FILES.items() if n.endswith("-dark"))
+    print(f"{len(FILES)} images, {total / 1024:.1f} KB for the dark page")
 
 
 if __name__ == "__main__":
