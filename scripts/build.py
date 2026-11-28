@@ -86,6 +86,41 @@ def halo(rng: random.Random, cx: float, cy: float, radius: float, count: int):
     return points
 
 
+def globe_surface(rng: random.Random, cx: float, cy: float, radius: float, period: float, count: int):
+    """Dots for a whole small sphere whose surface texture repeats every `period` px, for a turning globe."""
+    points, tries = [], 0
+    while len(points) < count and tries < count * 40:
+        tries += 1
+        x, y = rng.uniform(cx - radius, cx + radius + period), rng.uniform(cy - radius, cy + radius)
+        half = math.sqrt(max(radius * radius - (y - cy) ** 2, 0))
+        if not (cx - half <= x <= cx + half + period):
+            continue
+        u = 2 * math.pi * x / period
+        land = 0.5 + 0.3 * math.sin(u + 1.1 * math.sin(y / 23)) + 0.2 * math.sin(2 * u + y / 31 + 0.7)
+        land = min(1.0, max(0.0, (land - 0.5) / 0.22))
+        if rng.random() < 0.14 + 0.8 * land:
+            points.append((x, y, rng.choice((0.6, 0.75, 0.9))))
+    return points
+
+
+def globe_rim(rng: random.Random, cx: float, cy: float, radius: float, count: int):
+    points = []
+    for _ in range(count):
+        angle = rng.uniform(0, 2 * math.pi)
+        r = radius - abs(rng.gauss(0, 3.5))
+        points.append((cx + r * math.cos(angle), cy + r * math.sin(angle), rng.choice((0.55, 0.7))))
+    return points
+
+
+def halo_ring(rng: random.Random, cx: float, cy: float, radius: float, count: int):
+    points = []
+    for _ in range(count):
+        angle = rng.uniform(0, 2 * math.pi)
+        r = radius + 4 + rng.expovariate(1 / 16)
+        points.append((cx + r * math.cos(angle), cy + r * math.sin(angle), rng.choice((0.6, 0.75, 0.9))))
+    return points
+
+
 def contours(height: int) -> str:
     """Fine flowing lines for the background."""
     paths = []
@@ -108,8 +143,8 @@ def hero(theme: str) -> str:
     surface = planet_surface(rng, cx, cy, radius, h, period, 6200)
     rim = planet_rim(rng, cx, cy, radius, h, 1300)
     dust = halo(rng, cx, cy, radius, 650)
-    nebula = cloud(rng, [(600, 255, 340, 115, 3), (330, 330, 150, 80, 1), (880, 210, 160, 80, 1)], 2600)
-    rising = [(rng.uniform(30, W - 30), rng.uniform(0, h), rng.choice((0.5, 0.65, 0.8))) for _ in range(220)]
+    nebula = cloud(rng, [(600, 255, 380, 150, 3), (260, 330, 150, 90, 1), (950, 200, 170, 90, 1)], 5200, radii=(0.75, 0.95, 1.2))
+    rising = [(rng.uniform(30, W - 30), rng.uniform(0, h), rng.choice((0.7, 0.9, 1.1))) for _ in range(380)]
     rising += [(x, y + h, r) for x, y, r in rising]
 
     q1, d = reveal("“The world stands aside to let anyone pass", 1.0, 0.1)
@@ -119,7 +154,8 @@ def hero(theme: str) -> str:
         f".up{{animation:up 90s linear infinite}}@keyframes up{{to{{transform:translateY(-{h}px)}}}}"
         ".sway{animation:sway 16s ease-in-out infinite alternate;transform-origin:600px 350px}"
         "@keyframes sway{from{transform:skewX(-5deg) translateX(-36px)}to{transform:skewX(5deg) translateX(36px)}}")
-    lit = "#5E5E5E" if theme == "light" else "#4A4A4A"
+    # Ink dots read as shadow on paper, cream dots read as light on ink, so the lit side flips.
+    lit, dark_side = ("#5E5E5E", "#FFFFFF") if theme == "light" else ("#FFFFFF", "#5A5A5A")
 
     body = [
         f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath>'
@@ -128,13 +164,15 @@ def hero(theme: str) -> str:
         f'<stop offset=".5" stop-color="#000" stop-opacity=".8"/><stop offset="1" stop-color="#fff"/></radialGradient>'
         f'<mask id="edges"><rect width="{W}" height="{h}" fill="url(#hole)"/></mask>'
         f'<linearGradient id="light" x1="0" x2="1"><stop offset="0" stop-color="{lit}"/><stop offset=".55" stop-color="#C8C8C8"/>'
-        f'<stop offset="1" stop-color="#fff"/></linearGradient>'
+        f'<stop offset="1" stop-color="{dark_side}"/></linearGradient>'
+        f'<radialGradient id="clear" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#222"/><stop offset=".55" stop-color="#555"/>'
+        f'<stop offset="1" stop-color="#fff"/></radialGradient><mask id="text"><rect width="{W}" height="{h}" fill="url(#clear)"/></mask>'
         f'<mask id="shade"><rect width="{W}" height="{h}" fill="url(#light)"/></mask></defs>',
         panel(W, h, t["paper"], t["edge"]),
         f'<g clip-path="url(#frame)">'
         f'<g mask="url(#edges)"><g class="sway"><path d="{contours(h)}" fill="none" stroke="{t["ink"]}" stroke-opacity=".11"/></g></g>'
-        f'<g class="driftA">{twinkle(nebula, t["ink"], 0.2)}</g>'
-        f'<g class="up">{twinkle(rising, t["ink"], 0.45)}</g>'
+        f'<g mask="url(#text)"><g class="driftA">{twinkle(nebula, t["ink"], 0.55)}</g></g>'
+        f'<g class="up">{twinkle(rising, t["ink"], 0.6)}</g>'
         f'<g class="rise" style="animation-delay:.3s">'
         f'<g class="driftB">{twinkle(dust, t["ink"], 0.5)}</g>'
         f'<g clip-path="url(#sphere)"><g mask="url(#shade)"><g class="spin">{dot_paths(surface, t["ink"], 0.85)}</g></g>'
@@ -168,14 +206,14 @@ def about(theme: str) -> str:
     t = THEMES[theme]
     h = 480
     rng = random.Random(23)
-    left = cloud(rng, [(150, 250, 110, 95, 2), (250, 400, 90, 45, 1)], 1500)
-    right = cloud(rng, [(1060, 210, 120, 90, 2), (930, 390, 100, 45, 1)], 1500)
+    left = cloud(rng, [(150, 250, 120, 100, 2), (250, 400, 100, 50, 1)], 3000, radii=(0.75, 0.95, 1.2))
+    right = cloud(rng, [(1060, 210, 130, 95, 2), (930, 390, 110, 50, 1)], 3000, radii=(0.75, 0.95, 1.2))
     l1, d = reveal("Quiet clusters, clean data,", 0.4, 0.13)
     l2, d = reveal("useful code.", d, 0.13)
     body = [panel(W, h, t["paper"], t["edge"]),
             f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
-            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(left, t["ink"], 0.4)}</g>'
-            f'<g class="driftB">{twinkle(right, t["ink"], 0.4)}</g></g>',
+            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(left, t["ink"], 0.6)}</g>'
+            f'<g class="driftB">{twinkle(right, t["ink"], 0.6)}</g></g>',
             f'<text x="600" y="168" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l1}</text>',
             f'<text x="600" y="246" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l2}</text>']
     for i, line in enumerate(ABOUT):
@@ -245,13 +283,13 @@ def toolbox(theme: str) -> str:
         body.append(f'<g class="fade" style="animation-delay:{0.1 + n * 0.08:.2f}s">{"".join(block)}</g>')
     h = int(y + 48)
     rng = random.Random(31)
-    corner = cloud(rng, [(1010, 70, 190, 45, 2), (1120, 140, 70, 40, 1)], 1100)
+    corner = cloud(rng, [(1010, 70, 200, 50, 2), (1120, 140, 80, 45, 1)], 2000, radii=(0.75, 0.95, 1.2))
     css = AMBIENT_CSS + (".shine{animation:shine 7s ease-in-out infinite;opacity:.6}"
                          "@keyframes shine{0%,100%{opacity:.6}12%{opacity:1}30%{opacity:.6}}")
     head = [panel(W, h, t["paper"], t["edge"]),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
             f'<clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
-            f'<g clip-path="url(#frame)"><g class="driftB">{twinkle(corner, t["ink"], 0.35)}</g></g>',
+            f'<g clip-path="url(#frame)"><g class="driftB">{twinkle(corner, t["ink"], 0.55)}</g></g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">Toolbox</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">things I reach for</text>',
             hairline(164, 64, W - 64, t["hair"])]
@@ -270,12 +308,22 @@ def footer() -> str:
     size, x0, chip_w, chip_h = 64, 64, 68, 46
     space = text_width(" ", "display", size)
     rng = random.Random(41)
-    stars = [(rng.uniform(20, W - 20), rng.uniform(20, h - 20), rng.choice((0.5, 0.6, 0.75))) for _ in range(420)]
-    glow = cloud(rng, [(980, 220, 170, 110, 1)], 1400)
+    stars = [(rng.uniform(20, W - 20), rng.uniform(20, h - 20), rng.choice((0.6, 0.8, 1.0))) for _ in range(460)]
+    gx, gy, gr, period = 975, 215, 128, 300
+    surface = globe_surface(rng, gx, gy, gr, period, 3400)
+    rim = globe_rim(rng, gx, gy, gr, 900)
+    glow = halo_ring(rng, gx, gy, gr, 700)
     body = [panel(W, h, n["paper"], n["edge"]),
-            f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
-            f'<g clip-path="url(#frame)">{twinkle(stars, n["ink"], 0.45)}'
-            f'<g class="driftA">{twinkle(glow, n["ink"], 0.3)}</g></g>']
+            f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath>'
+            f'<clipPath id="globe"><circle cx="{gx}" cy="{gy}" r="{gr}"/></clipPath>'
+            f'<radialGradient id="sun" cx=".3" cy=".28" r=".85"><stop offset="0" stop-color="#fff"/>'
+            f'<stop offset=".6" stop-color="#9A9A9A"/><stop offset="1" stop-color="#2E2E2E"/></radialGradient>'
+            f'<mask id="lit"><rect x="{gx - gr}" y="{gy - gr}" width="{2 * gr}" height="{2 * gr}" fill="url(#sun)"/></mask></defs>',
+            f'<g clip-path="url(#frame)">{twinkle(stars, n["ink"], 0.5)}'
+            f'<g class="driftA">{twinkle(glow, n["ink"], 0.45)}</g>'
+            f'<g class="fade" style="animation-delay:.4s"><g clip-path="url(#globe)"><g mask="url(#lit)">'
+            f'<g class="spin">{dot_paths(surface, n["ink"], 0.9)}</g></g></g>'
+            f'<g mask="url(#lit)">{dot_paths(rim, n["ink"], 0.8)}</g></g></g>']
     delay = 0.3
     for row, tokens in enumerate(STATEMENT):
         base, x = 152 + row * 88, x0
@@ -294,7 +342,8 @@ def footer() -> str:
     body.append(f'<text x="64" y="458" class="sans" font-size="19" fill="{n["gray"]}">&#169; 2026 Can &#350;entay</text>')
     body.append(f'<text x="{W - 64}" y="458" text-anchor="end" class="sans" font-size="19" fill="{n["gray"]}">github.com/cansentay</text>')
     css = reveal_loop_css("#3B3833", n["ink"], 18) + AMBIENT_CSS + (
-        ".bob{animation:bob 4.5s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-5px)}}")
+        ".bob{animation:bob 4.5s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-5px)}}"
+        f".spin{{animation:spin 40s linear infinite}}@keyframes spin{{to{{transform:translateX(-{period}px)}}}}")
     return svg(W, h, "".join(body), "Building the platforms that keep code and data moving.", faces=("display", "sans"), css=css)
 
 

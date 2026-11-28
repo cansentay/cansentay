@@ -92,11 +92,11 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
     merged = sum(p["status"] == "merged" for p in prs)
     summary = f"{len(prs)} pull requests across {projects} projects" + (f", {merged} merged" if merged else "")
 
-    corner = cloud(random.Random(53), [(1000, 64, 210, 42, 2), (1110, 128, 80, 36, 1)], 1000)
+    corner = cloud(random.Random(53), [(1000, 64, 220, 48, 2), (1110, 130, 85, 40, 1)], 2000, radii=(0.75, 0.95, 1.2))
     body = [panel(W, h, t["paper"], t["edge"]),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
             f'<clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath></defs>',
-            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(corner, t["ink"], 0.35)}</g></g>',
+            f'<g clip-path="url(#frame)"><g class="driftA">{twinkle(corner, t["ink"], 0.55)}</g></g>',
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">In the open</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">{escape(summary)}</text>',
             f'<line x1="64" y1="{top}" x2="{W - 64}" y2="{top}" stroke="{t["hair"]}"/>']
