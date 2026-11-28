@@ -1,312 +1,290 @@
-"""Render the static profile images (header, roles, stack, buttons, footer) for both themes.
+"""Render the profile images (hero, about, toolbox, footer, buttons) for both themes.
 
+Needs fontTools to measure text: pip install "fonttools[woff]"
 Usage: python3 scripts/build.py
 """
 
 import json
+import math
+import random
 from html import escape
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ROOT / "assets"
-ICONS = json.loads((ROOT / "scripts" / "icons.json").read_text())["icons"]
+from fontTools.ttLib import TTFont
 
-SANS = "'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Helvetica, Arial, sans-serif"
-MONO = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
+from common import ASSETS, FACES, FONTS, HERE, NIGHT, THEMES, panel, reveal, reveal_css, svg
 
-THEMES = {
-    "dark": {
-        "bg0": "#0B1020", "bg1": "#111A2E", "surface": "#0F172A", "tile": "#131C31",
-        "border": "#1E293B", "text": "#F1F5F9", "muted": "#94A3B8", "subtle": "#64748B",
-        "grid": "#FFFFFF", "glow": 0.32,
-        "software": "#22D3EE", "data": "#A78BFA", "devsecops": "#34D399", "oss": "#FBBF24",
-    },
-    "light": {
-        "bg0": "#FFFFFF", "bg1": "#F1F5FF", "surface": "#FFFFFF", "tile": "#F1F5F9",
-        "border": "#E2E8F0", "text": "#0F172A", "muted": "#475569", "subtle": "#64748B",
-        "grid": "#0F172A", "glow": 0.16,
-        "software": "#0891B2", "data": "#7C3AED", "devsecops": "#059669", "oss": "#D97706",
-    },
-}
+ICONS = json.loads((HERE / "icons.json").read_text())["icons"]
+W = 1200
 
-# The terminal window stays dark in both themes.
-TERM = {"bg": "#0A0F1C", "bar": "#0E1526", "border": "#1F2A44", "text": "#E2E8F0", "muted": "#94A3B8",
-        "subtle": "#5B6B85", "software": "#22D3EE", "data": "#A78BFA", "devsecops": "#34D399", "oss": "#FBBF24"}
-
-BASE_CSS = f"""
-.sans{{font-family:{SANS}}}
-.mono{{font-family:{MONO}}}
-.up{{opacity:0;animation:up .7s cubic-bezier(.2,.7,.2,1) forwards}}
-@keyframes up{{from{{opacity:0;transform:translateY(8px)}}to{{opacity:1;transform:none}}}}
-.float{{animation:float 7s ease-in-out infinite}}
-@keyframes float{{0%,100%{{transform:translate(0,0)}}50%{{transform:translate(18px,-12px)}}}}
-.blink{{animation:blink 1.1s steps(1) infinite}}
-@keyframes blink{{50%{{opacity:0}}}}
-@media (prefers-reduced-motion:reduce){{*{{animation:none!important}}.up{{opacity:1}}}}
-"""
+_metrics: dict = {}
 
 
-def luminance(hex_color: str) -> float:
-    r, g, b = (int(hex_color.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
-    lin = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in (r, g, b)]
-    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+def text_width(text: str, face: str, size: float, tracking: float = 0) -> float:
+    if face not in _metrics:
+        font = TTFont(FONTS / f"{FACES[face][0]}.woff2")
+        _metrics[face] = (font.getBestCmap(), font["hmtx"].metrics, font["head"].unitsPerEm)
+    cmap, hmtx, upm = _metrics[face]
+    units = sum(hmtx[cmap[ord(c)]][0] if ord(c) in cmap else upm / 2 for c in text)
+    return units * size / upm + tracking * len(text)
 
 
-def mix(hex_color: str, other: str, amount: float) -> str:
-    a = [int(hex_color.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
-    b = [int(other.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
-    return "#" + "".join(f"{round(x + (y - x) * amount):02X}" for x, y in zip(a, b))
+def glyph(slug: str, x: float, y: float, size: float, fill: str, opacity: float = 1) -> str:
+    return (f'<path transform="translate({x:.1f} {y:.1f}) scale({size / 24:.4f})" fill="{fill}" '
+            f'fill-opacity="{opacity}" d="{ICONS[slug]["path"]}"/>')
 
 
-def brand(slug: str, theme: str) -> str:
-    """Brand color of an icon, adjusted so it stays readable on the theme's tiles."""
-    color = "#" + ICONS[slug]["hex"]
-    lum = luminance(color)
-    if theme == "dark":
-        if lum < 0.03:
-            return "#E2E8F0"
-        if lum < 0.15:
-            return mix(color, "#FFFFFF", 0.45)
-    else:
-        if lum > 0.85:
-            return "#334155"
-        if lum > 0.5:
-            return mix(color, "#000000", 0.3)
-    return color
+def hairline(y: float, x1: float, x2: float, color: str) -> str:
+    return f'<line x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" stroke="{color}"/>'
 
 
-def icon(slug: str, x: float, y: float, size: float, fill: str) -> str:
-    scale = size / 24
-    return f'<path transform="translate({x} {y}) scale({scale})" fill="{fill}" d="{ICONS[slug]["path"]}"/>'
+def arrow(x: float, y: float, color: str, external: bool = True) -> str:
+    if external:
+        return (f'<path d="M{x} {y + 9}l9-9m-6.5 0H{x + 9}v6.5" fill="none" stroke="{color}" '
+                f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')
+    return (f'<path d="M{x} {y + 4.5}h11m-4-4 4 4-4 4" fill="none" stroke="{color}" '
+            f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')
 
 
-def monogram(label: str, x: float, y: float, size: float, color: str) -> str:
-    """Stand-in for tools without a simple-icons glyph."""
-    fs = size * (0.5 if len(label) <= 2 else 0.36)
-    return (f'<rect x="{x}" y="{y}" width="{size}" height="{size}" rx="{size * 0.24}" fill="none" '
-            f'stroke="{color}" stroke-width="1.6"/>'
-            f'<text x="{x + size / 2}" y="{y + size / 2 + fs * 0.36}" text-anchor="middle" class="mono" '
-            f'font-size="{fs}" font-weight="700" fill="{color}">{escape(label)}</text>')
+# ---------------------------------------------------------------- stipple
+
+def dot_paths(points, color: str, opacity: float) -> str:
+    """Draw many dots cheaply: one path per radius, each dot a zero-length round-capped segment."""
+    buckets: dict[float, list[str]] = {}
+    for x, y, r in points:
+        buckets.setdefault(r, []).append(f"M{x:.1f} {y:.1f}h0")
+    return "".join(f'<path d="{"".join(segs)}" stroke="{color}" stroke-opacity="{opacity}" stroke-width="{2 * r}" '
+                   f'stroke-linecap="round" fill="none"/>' for r, segs in sorted(buckets.items()))
 
 
-def svg(width: int, height: int, body: str, label: str, css: str = "") -> str:
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
-            f'viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}">'
-            f"<title>{escape(label)}</title><style>{BASE_CSS}{css}</style>{body}</svg>\n")
+def planet(rng: random.Random, cx: float, cy: float, radius: float, top: float, bottom: float, count: int):
+    """Stipple the visible cap of a sphere lit from the upper left: darker areas get more dots."""
+    lx, ly, lz = -0.45, -0.7, 0.55
+    norm = math.sqrt(lx * lx + ly * ly + lz * lz)
+    lx, ly, lz = lx / norm, ly / norm, lz / norm
+    points, tries = [], 0
+    while len(points) < count and tries < count * 60:
+        tries += 1
+        x, y = rng.uniform(cx - radius, cx + radius), rng.uniform(top, bottom)
+        dx, dy = (x - cx) / radius, (y - cy) / radius
+        rr = dx * dx + dy * dy
+        if rr > 1:
+            continue
+        light = max(0.0, dx * lx + dy * ly + math.sqrt(1 - rr) * lz)
+        rim = max(0.0, (math.sqrt(rr) - 0.93) / 0.07) * 0.6
+        if rng.random() < min(1.0, 0.03 + 0.95 * (1 - light) ** 1.7 + rim):
+            points.append((x, y, rng.choice((0.55, 0.55, 0.75, 0.75, 0.75, 1.05))))
+    return points
 
 
-def delay(seconds: float) -> str:
-    return f'style="animation-delay:{seconds:.2f}s"'
+def halo(rng: random.Random, cx: float, cy: float, radius: float, count: int):
+    """Loose dust just above the horizon, thinning out with distance."""
+    points = []
+    while len(points) < count:
+        angle = rng.uniform(math.pi * 1.18, math.pi * 1.82)
+        dist = rng.expovariate(1 / 22)
+        r = radius + dist
+        points.append((cx + r * math.cos(angle), cy + r * math.sin(angle), rng.choice((0.5, 0.65, 0.8))))
+    return points
 
 
-def section_title(t: dict, kicker: str, title: str, accent: str) -> str:
-    return (f'<text x="8" y="22" class="mono" font-size="13" letter-spacing="4" fill="{accent}">{escape(kicker)}</text>'
-            f'<text x="6" y="58" class="sans" font-size="30" font-weight="700" fill="{t["text"]}">{escape(title)}</text>')
+def contours(width: int, height: int) -> str:
+    """Fine flowing lines for the background."""
+    paths = []
+    for i in range(52):
+        x0 = -260 + i * 32
+        amp = 46 + 18 * math.sin(i * 0.6)
+        phase = i * 0.21
+        pts = [(x0 + amp * math.sin(y / 190 + phase) + y * 0.42, y) for y in range(-20, height + 40, 16)]
+        paths.append("M" + "L".join(f"{x:.1f} {y}" for x, y in pts))
+    return "".join(paths)
 
 
-# ---------------------------------------------------------------- header
+# ---------------------------------------------------------------- hero
 
-def header(theme: str) -> str:
+def hero(theme: str) -> str:
     t = THEMES[theme]
-    w, h = 1200, 420
+    h = 680
+    rng = random.Random(11)
+    cx, cy, radius = 600, 1250, 720
+    disc = planet(rng, cx, cy, radius, cy - radius, h, 4600)
+    dust = halo(rng, cx, cy, radius, 650)
+    loose = [(rng.uniform(40, W - 40), rng.uniform(140, h - 60), 0.6) for _ in range(140)]
+    loose = [p for p in loose if not (250 < p[0] < 950 and 170 < p[1] < 470)]
 
-    defs = f"""<defs>
-<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{t['bg0']}"/><stop offset="1" stop-color="{t['bg1']}"/></linearGradient>
-<radialGradient id="g1"><stop offset="0" stop-color="{t['software']}" stop-opacity="{t['glow']}"/><stop offset="1" stop-color="{t['software']}" stop-opacity="0"/></radialGradient>
-<radialGradient id="g2"><stop offset="0" stop-color="{t['data']}" stop-opacity="{t['glow']}"/><stop offset="1" stop-color="{t['data']}" stop-opacity="0"/></radialGradient>
-<radialGradient id="g3"><stop offset="0" stop-color="{t['devsecops']}" stop-opacity="{t['glow'] * 0.8}"/><stop offset="1" stop-color="{t['devsecops']}" stop-opacity="0"/></radialGradient>
-<linearGradient id="name" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{t['software']}"/><stop offset=".5" stop-color="{t['data']}"/><stop offset="1" stop-color="{t['devsecops']}"/></linearGradient>
-<pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse"><path d="M44 0H0V44" fill="none" stroke="{t['grid']}" stroke-opacity=".07"/></pattern>
-<radialGradient id="fade" cx=".35" cy=".45" r=".75"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<mask id="gridmask"><rect width="{w}" height="{h}" fill="url(#fade)"/></mask>
-<clipPath id="frame"><rect width="{w}" height="{h}" rx="28"/></clipPath>
-<filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#020617" flood-opacity="{0.55 if theme == 'dark' else 0.22}"/></filter>
-</defs>"""
+    q1, d = reveal("“The world stands aside to let anyone pass", 1.0, 0.1)
+    q2, d = reveal("who knows where he is going.”", d, 0.1)
+    css = reveal_css(t["faint"], t["soft"]) + (
+        ".drift{animation:drift 14s ease-in-out infinite alternate}"
+        "@keyframes drift{to{transform:translate(10px,-6px)}}")
 
-    background = f"""<g clip-path="url(#frame)">
-<rect width="{w}" height="{h}" fill="url(#bg)"/>
-<g class="float"><circle cx="160" cy="40" r="330" fill="url(#g1)"/></g>
-<g class="float" style="animation-delay:-3s;animation-duration:9s"><circle cx="1080" cy="400" r="360" fill="url(#g2)"/></g>
-<g class="float" style="animation-delay:-5s;animation-duration:11s"><circle cx="620" cy="470" r="260" fill="url(#g3)"/></g>
-<rect width="{w}" height="{h}" fill="url(#grid)" mask="url(#gridmask)"/>
-</g>
-<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="27.5" fill="none" stroke="{t['grid']}" stroke-opacity=".10"/>"""
-
-    left = [
-        f'<g class="up" {delay(0.05)}><text x="74" y="130" class="mono" font-size="15" letter-spacing="3" fill="{t["subtle"]}">hey, i&#8217;m</text></g>',
-        f'<g class="up" {delay(0.15)}><text x="68" y="212" class="sans" font-size="80" font-weight="800" letter-spacing="-1.5" fill="url(#name)">Can &#350;entay</text></g>',
-        f'<g class="up" {delay(0.35)}><rect x="74" y="246" width="3" height="62" rx="1.5" fill="url(#name)"/>'
-        f'<text class="sans" font-size="21" font-style="italic" fill="{t["muted"]}">'
-        f'<tspan x="94" y="270">&#8220;The world stands aside to let anyone pass</tspan>'
-        f'<tspan x="94" y="300">who knows where he is going.&#8221;</tspan></text></g>',
-        f'<g class="up" {delay(0.55)}><text x="94" y="338" class="mono" font-size="13" letter-spacing="1" fill="{t["subtle"]}">&#8212; David Starr Jordan</text></g>',
+    body = [
+        f'<defs><clipPath id="frame"><rect width="{W}" height="{h}" rx="28"/></clipPath>'
+        f'<radialGradient id="hole" cx=".5" cy=".46" r=".62"><stop offset="0" stop-color="#000"/>'
+        f'<stop offset=".55" stop-color="#000" stop-opacity=".85"/><stop offset="1" stop-color="#fff"/></radialGradient>'
+        f'<mask id="edges"><rect width="{W}" height="{h}" fill="url(#hole)"/></mask></defs>',
+        panel(W, h, t["paper"], t["edge"]),
+        f'<g clip-path="url(#frame)">'
+        f'<g class="fade" mask="url(#edges)"><path d="{contours(W, h)}" fill="none" stroke="{t["ink"]}" stroke-opacity=".07"/></g>'
+        f'<g class="drift">{dot_paths(loose, t["ink"], 0.35)}</g>'
+        f'<g class="rise" style="animation-delay:.3s">{dot_paths(dust, t["ink"], 0.45)}{dot_paths(disc, t["ink"], 0.78)}</g>'
+        f"</g>",
+        f'<circle cx="70" cy="62" r="7" fill="{t["ink"]}"/>',
+        f'<text x="88" y="69" class="sansm" font-size="20" fill="{t["ink"]}">cansentay</text>',
+        f'<text x="{W - 64}" y="69" text-anchor="end" class="sans" font-size="19" fill="{t["gray"]}">T&#252;rkiye</text>',
+        f'<text x="600" y="290" text-anchor="middle" class="display fade" font-size="128" letter-spacing="-3.5" '
+        f'fill="{t["ink"]}" style="animation-delay:.15s">Can &#350;entay</text>',
+        f'<text x="600" y="362" text-anchor="middle" class="italic" font-size="34" xml:space="preserve">{q1}</text>',
+        f'<text x="600" y="406" text-anchor="middle" class="italic" font-size="34" xml:space="preserve">{q2}</text>',
+        f'<text x="600" y="462" text-anchor="middle" class="sans fade" font-size="19" letter-spacing=".6" '
+        f'fill="{t["gray"]}" style="animation-delay:{d:.2f}s">&#8212; David Starr Jordan</text>',
     ]
-
-    # Terminal window
-    tx, ty, tw, th = 712, 54, 432, 312
-    lines = [
-        [("❯ ", TERM["devsecops"]), ("whoami", TERM["text"])],
-        [("can-sentay", TERM["muted"])],
-        [("❯ ", TERM["devsecops"]), ("kubectl get pods -n can", TERM["text"])],
-        [("NAME                READY   STATUS", TERM["subtle"])],
-        [("software-7f9c", TERM["software"]), ("       1/1     ", TERM["muted"]), ("Running", TERM["devsecops"])],
-        [("data-science-5b2d", TERM["data"]), ("   1/1     ", TERM["muted"]), ("Running", TERM["devsecops"])],
-        [("devsecops-9e1a", TERM["devsecops"]), ("      1/1     ", TERM["muted"]), ("Running", TERM["devsecops"])],
-        [("❯ ", TERM["devsecops"]), ("uptime", TERM["text"])],
-        [("up 2y+, load average: ", TERM["muted"]), ("coffee, coffee, coffee", TERM["oss"])],
-    ]
-    term = [f'<g filter="url(#shadow)"><rect x="{tx}" y="{ty}" width="{tw}" height="{th}" rx="16" fill="{TERM["bg"]}" stroke="{TERM["border"]}"/></g>',
-            f'<path d="M{tx} {ty + 16}a16 16 0 0 1 16-16h{tw - 32}a16 16 0 0 1 16 16v20h-{tw}z" fill="{TERM["bar"]}"/>',
-            f'<line x1="{tx}" y1="{ty + 36}" x2="{tx + tw}" y2="{ty + 36}" stroke="{TERM["border"]}"/>']
-    for i, color in enumerate(("#FF5F57", "#FEBC2E", "#28C840")):
-        term.append(f'<circle cx="{tx + 22 + i * 20}" cy="{ty + 18}" r="6" fill="{color}"/>')
-    term.append(f'<text x="{tx + tw / 2}" y="{ty + 23}" text-anchor="middle" class="mono" font-size="12" fill="{TERM["subtle"]}">can@platform: ~</text>')
-    for i, parts in enumerate(lines):
-        spans = "".join(f'<tspan fill="{c}">{escape(s)}</tspan>' for s, c in parts)
-        term.append(f'<g class="up" {delay(0.6 + i * 0.28)}><text x="{tx + 22}" y="{ty + 66 + i * 25}" class="mono" '
-                    f'font-size="14" xml:space="preserve" style="white-space:pre">{spans}</text></g>')
-    cy = ty + 66 + len(lines) * 25
-    term.append(f'<g class="up" {delay(0.6 + len(lines) * 0.28)}><text x="{tx + 22}" y="{cy}" class="mono" font-size="14" '
-                f'fill="{TERM["devsecops"]}">❯ </text><rect class="blink" x="{tx + 40}" y="{cy - 13}" width="8" height="17" fill="{TERM["text"]}"/></g>')
-
-    body = defs + background + "".join(left) + "".join(term)
-    return svg(w, h, body, "Can Şentay. “The world stands aside to let anyone pass who knows where he is going.”")
+    return svg(W, h, "".join(body), "Can Şentay. “The world stands aside to let anyone pass who knows where he is going.” — David Starr Jordan",
+               faces=("display", "italic", "sans", "sansm"), css=css)
 
 
-# ---------------------------------------------------------------- roles
+# ---------------------------------------------------------------- about
 
-ROLES = [
-    ("01", "software", "Software", ["python", "go", "typescript", "nodedotjs"],
-     ["Services, CLIs and little tools that", "make life easier, mostly in Python,", "Go and TypeScript."],
-     "python · go · typescript · node.js"),
-    ("02", "data", "Data Science", ["pandas", "scikitlearn", "tensorflow", "jupyter"],
-     ["Poking at data until it talks: SQL,", "notebooks, pandas and the occasional", "model on Kaggle."],
-     "pandas · numpy · keras · kaggle"),
-    ("03", "devsecops", "DevSecOps", ["kubernetes", "cilium", "prometheus", "apachekafka"],
-     ["Keeping Kubernetes clusters secure,", "observable and boring, which is the", "best kind of cluster."],
-     "falco · istio · helm · gitlab ci"),
+ABOUT = [
+    "DevSecOps engineer from Türkiye. Most days I keep Kubernetes",
+    "platforms secure and pleasantly boring. I came up through data",
+    "science, and lately I've been sending fixes to the open source",
+    "tools I use every day.",
 ]
 
 
-def roles(theme: str) -> str:
+def about(theme: str) -> str:
     t = THEMES[theme]
-    w, h = 1200, 420
-    cw, ch, top = 376, 318, 92
-    parts = [section_title(t, "— WHAT I'M INTO", "Things I enjoy building", t["software"])]
-    for i, (num, key, title, slugs, desc, tags) in enumerate(ROLES):
-        x = i * (cw + 36)
-        c = t[key]
-        g = [f'<defs><clipPath id="c{i}"><rect x="{x}" y="{top}" width="{cw}" height="{ch}" rx="20"/></clipPath>'
-             f'<linearGradient id="a{i}" x1="0" x2="1"><stop offset="0" stop-color="{c}"/><stop offset="1" stop-color="{c}" stop-opacity=".15"/></linearGradient></defs>',
-             f'<rect x="{x + .5}" y="{top + .5}" width="{cw - 1}" height="{ch - 1}" rx="20" fill="{t["surface"]}" stroke="{t["border"]}"/>',
-             f'<rect x="{x}" y="{top}" width="{cw}" height="4" fill="url(#a{i})" clip-path="url(#c{i})"/>',
-             f'<text x="{x + 28}" y="{top + 42}" class="mono" font-size="13" letter-spacing="3" fill="{c}">{num} / {escape(title.split()[0].upper())}</text>']
-        for j, slug in enumerate(slugs):
-            ix = x + 28 + j * 60
-            g.append(f'<rect x="{ix}" y="{top + 64}" width="48" height="48" rx="13" fill="{t["tile"]}" stroke="{t["border"]}"/>')
-            g.append(icon(slug, ix + 12, top + 76, 24, brand(slug, theme)))
-        g.append(f'<text x="{x + 28}" y="{top + 160}" class="sans" font-size="25" font-weight="700" fill="{t["text"]}">{escape(title)}</text>')
-        for k, line in enumerate(desc):
-            g.append(f'<text x="{x + 28}" y="{top + 194 + k * 24}" class="sans" font-size="16" fill="{t["muted"]}">{escape(line)}</text>')
-        g.append(f'<line x1="{x + 28}" y1="{top + 270}" x2="{x + cw - 28}" y2="{top + 270}" stroke="{t["border"]}"/>')
-        g.append(f'<text x="{x + 28}" y="{top + 296}" class="mono" font-size="13" fill="{c}">{escape(tags)}</text>')
-        parts.append(f'<g class="up" {delay(0.1 + i * 0.15)}>{"".join(g)}</g>')
-    return svg(w, h, "".join(parts), "What I do: software engineering, data science and DevSecOps.")
+    h = 480
+    l1, d = reveal("Quiet clusters, clean data,", 0.2, 0.13)
+    l2, d = reveal("useful code.", d, 0.13)
+    body = [panel(W, h, t["paper"], t["edge"]),
+            f'<text x="600" y="168" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l1}</text>',
+            f'<text x="600" y="246" text-anchor="middle" class="text" font-size="68" letter-spacing="-1.5" xml:space="preserve">{l2}</text>']
+    for i, line in enumerate(ABOUT):
+        body.append(f'<text x="600" y="{330 + i * 36}" text-anchor="middle" class="sans fade" font-size="24" '
+                    f'fill="{t["gray"]}" style="animation-delay:{d + 0.15 + i * 0.08:.2f}s">{escape(line)}</text>')
+    return svg(W, h, "".join(body), "Quiet clusters, clean data, useful code. " + " ".join(ABOUT),
+               faces=("text", "sans"), css=reveal_css(t["faint"], t["ink"]))
 
 
-# ---------------------------------------------------------------- stack
+# ---------------------------------------------------------------- toolbox
 
 STACK = [
-    ("Languages", "software", [("python", "Python"), ("go", "Go"), ("typescript", "TypeScript"), ("javascript", "JavaScript"), ("gnubash", "Bash"), ("SQL", "SQL")]),
-    ("Data & ML", "data", [("pandas", "pandas"), ("numpy", "NumPy"), ("scikitlearn", "scikit-learn"), ("tensorflow", "TensorFlow"), ("keras", "Keras"), ("jupyter", "Jupyter"), ("huggingface", "Hugging Face"), ("kaggle", "Kaggle")]),
-    ("Backend & data", "software", [("nodedotjs", "Node.js"), ("express", "Express"), ("flask", "Flask"), ("postgresql", "PostgreSQL"), ("mysql", "MySQL"), ("apachekafka", "Kafka")]),
-    ("Platform", "devsecops", [("kubernetes", "Kubernetes"), ("docker", "Docker"), ("helm", "Helm"), ("redhatopenshift", "OpenShift"), ("k3s", "K3s"), ("openstack", "OpenStack"), ("linux", "Linux"), ("KZ", "Kustomize")]),
-    ("Networking", "devsecops", [("cilium", "Cilium"), ("istio", "Istio"), ("traefikproxy", "Traefik"), ("nginx", "NGINX"), ("haproxy", "HAProxy")]),
-    ("Observability", "data", [("prometheus", "Prometheus"), ("grafana", "Grafana"), ("opensearch", "OpenSearch"), ("elasticsearch", "Elastic"), ("kibana", "Kibana"), ("logstash", "Logstash"), ("fluentbit", "Fluent Bit"), ("uptimekuma", "Uptime Kuma")]),
-    ("Security", "oss", [("falco", "Falco"), ("WZ", "Wazuh"), ("sonarqubeserver", "SonarQube"), ("SAST", "SAST/DAST"), ("CA", "EJBCA · mTLS")]),
-    ("CI/CD & automation", "software", [("gitlab", "GitLab CI"), ("githubactions", "GH Actions"), ("jenkins", "Jenkins"), ("ansible", "Ansible"), ("OPS", "GitOps")]),
-    ("Collaboration", "oss", [("git", "Git"), ("github", "GitHub"), ("jira", "Jira"), ("confluence", "Confluence")]),
+    ("Languages", [("python", "Python"), ("go", "Go"), ("typescript", "TypeScript"), ("javascript", "JavaScript"), ("gnubash", "Bash"), (None, "SQL")]),
+    ("Data & ML", [("pandas", "pandas"), ("numpy", "NumPy"), ("scikitlearn", "scikit-learn"), ("tensorflow", "TensorFlow"), ("keras", "Keras"), ("jupyter", "Jupyter"), ("huggingface", "Hugging Face"), ("kaggle", "Kaggle")]),
+    ("Backend", [("nodedotjs", "Node.js"), ("express", "Express"), ("flask", "Flask"), ("postgresql", "PostgreSQL"), ("mysql", "MySQL"), ("apachekafka", "Kafka")]),
+    ("Platform", [("kubernetes", "Kubernetes"), ("docker", "Docker"), ("helm", "Helm"), ("redhatopenshift", "OpenShift"), ("k3s", "K3s"), ("openstack", "OpenStack"), ("linux", "Linux")]),
+    ("Networking", [("cilium", "Cilium"), ("istio", "Istio"), ("traefikproxy", "Traefik"), ("nginx", "NGINX"), ("haproxy", "HAProxy")]),
+    ("Observability", [("prometheus", "Prometheus"), ("grafana", "Grafana"), ("opensearch", "OpenSearch"), ("elasticsearch", "Elastic"), ("fluentbit", "Fluent Bit"), ("uptimekuma", "Uptime Kuma")]),
+    ("Security", [("falco", "Falco"), (None, "Wazuh"), ("sonarqubeserver", "SonarQube"), (None, "SAST & DAST"), (None, "mTLS")]),
+    ("Delivery", [("gitlab", "GitLab CI"), ("githubactions", "GitHub Actions"), ("jenkins", "Jenkins"), ("ansible", "Ansible"), (None, "GitOps")]),
 ]
 
 
-def stack(theme: str) -> str:
+def toolbox(theme: str) -> str:
     t = THEMES[theme]
-    cols, cw, gap, top = 3, 376, 36, 92
-    tile, cell, per_row = 52, 82, 4
-    row_heights = []
-    for r in range(0, len(STACK), cols):
-        rows = max((len(items) + per_row - 1) // per_row for _, _, items in STACK[r:r + cols])
-        row_heights.append(66 + rows * 92 + 6)
-    h = top + sum(row_heights) + gap * (len(row_heights) - 1) + 4
-    parts = [section_title(t, "— TOOLBOX", "Stuff I use", t["devsecops"])]
-    y = top
-    for r, rh in enumerate(row_heights):
-        for cidx, (name, key, items) in enumerate(STACK[r * cols:(r + 1) * cols]):
-            x = cidx * (cw + gap)
-            c = t[key]
-            g = [f'<rect x="{x + .5}" y="{y + .5}" width="{cw - 1}" height="{rh - 1}" rx="20" fill="{t["surface"]}" stroke="{t["border"]}"/>',
-                 f'<circle cx="{x + 30}" cy="{y + 33}" r="4.5" fill="{c}"/>',
-                 f'<text x="{x + 44}" y="{y + 38}" class="sans" font-size="16" font-weight="700" fill="{t["text"]}">{escape(name)}</text>']
-            for n, (slug, label) in enumerate(items):
-                col, row = n % per_row, n // per_row
-                ix = x + 26 + col * cell + (cell - tile) / 2 - 8
-                iy = y + 58 + row * 92
-                g.append(f'<rect x="{ix}" y="{iy}" width="{tile}" height="{tile}" rx="14" fill="{t["tile"]}" stroke="{t["border"]}"/>')
-                if slug in ICONS:
-                    g.append(icon(slug, ix + 13, iy + 13, 26, brand(slug, theme)))
+    size, icon, gap, item_gap, line_h = 22, 21, 11, 36, 52
+    x_items, x_max = 352, W - 64
+    body, y = [], 164
+    for n, (label, items) in enumerate(STACK):
+        lines, x = [[]], x_items
+        for slug, name in items:
+            w = icon + gap + text_width(name, "sans", size)
+            if x + w > x_max and lines[-1]:
+                lines.append([])
+                x = x_items
+            lines[-1].append((slug, name, x))
+            x += w + item_gap
+        block = [f'<text x="64" y="{y + 50}" class="sans" font-size="20" fill="{t["gray"]}">{escape(label)}</text>']
+        for i, line in enumerate(lines):
+            base = y + 50 + i * line_h
+            for slug, name, ix in line:
+                if slug:
+                    block.append(glyph(slug, ix, base - 17, icon, t["ink"], 0.82))
                 else:
-                    g.append(monogram(slug, ix + 11, iy + 11, 30, c))
-                g.append(f'<text x="{ix + tile / 2}" y="{iy + tile + 20}" text-anchor="middle" class="sans" font-size="12.5" fill="{t["muted"]}">{escape(label)}</text>')
-            parts.append(f'<g class="up" {delay(0.05 + (r * cols + cidx) * 0.07)}>{"".join(g)}</g>')
-        y += rh + gap
-    return svg(1200, int(h), "".join(parts), "Tech stack: languages, data and ML, backend, platform, networking, observability, security, CI/CD.")
-
-
-# ---------------------------------------------------------------- buttons
-
-BUTTONS = [("linkedin", "LinkedIn", "#0A66C2"), ("kaggle", "Kaggle", None), ("discord", "Discord", None), ("medium", "Medium", None)]
-
-
-def button(slug: str, label: str, color: str | None, theme: str) -> str:
-    t = THEMES[theme]
-    w, h = 196, 52
-    body = [f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="14" fill="{t["surface"]}" stroke="{t["border"]}"/>']
-    if slug in ICONS:
-        body.append(icon(slug, 20, 15, 22, brand(slug, theme)))
-    else:  # LinkedIn has no simple-icons glyph
-        body.append(f'<rect x="20" y="15" width="22" height="22" rx="5" fill="{color}"/>'
-                    f'<text x="31" y="31" text-anchor="middle" class="sans" font-size="13" font-weight="800" fill="#fff">in</text>')
-    body.append(f'<text x="56" y="32" class="sans" font-size="16" font-weight="600" fill="{t["text"]}">{label}</text>')
-    body.append(f'<path d="M{w - 32} {h / 2 + 5}l9-9m-6 0h6v6" fill="none" stroke="{t["subtle"]}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>')
-    return svg(w, h, "".join(body), label)
+                    block.append(f'<circle cx="{ix + icon / 2}" cy="{base - 6.5}" r="5" fill="none" stroke="{t["ink"]}" stroke-opacity=".6" stroke-width="1.6"/>')
+                block.append(f'<text x="{ix + icon + gap:.1f}" y="{base}" class="sans" font-size="{size}" fill="{t["ink"]}">{escape(name)}</text>')
+        y += 50 + (len(lines) - 1) * line_h + 32
+        block.append(hairline(y, 64, W - 64, t["hair"]))
+        body.append(f'<g class="fade" style="animation-delay:{0.1 + n * 0.08:.2f}s">{"".join(block)}</g>')
+    h = int(y + 48)
+    head = [panel(W, h, t["paper"], t["edge"]),
+            f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">Toolbox</text>',
+            f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">things I reach for</text>',
+            hairline(164, 64, W - 64, t["hair"])]
+    return svg(W, h, "".join(head + body), "Toolbox: " + "; ".join(f"{l}: {', '.join(n for _, n in i)}" for l, i in STACK),
+               faces=("display", "sans"))
 
 
 # ---------------------------------------------------------------- footer
 
-def footer(theme: str) -> str:
+STATEMENT = [["Building", "the", "kubernetes", "platforms"], ["that", "keep", "python", "code", "and"], ["pandas", "data", "moving."]]
+
+
+def footer() -> str:
+    n = NIGHT
+    h = 500
+    size, x0, chip_w, chip_h = 70, 64, 72, 50
+    space = text_width(" ", "display", size)
+    body = [panel(W, h, n["paper"], n["edge"])]
+    delay = 0.2
+    for row, tokens in enumerate(STATEMENT):
+        base, x = 152 + row * 88, x0
+        for token in tokens:
+            if token in ICONS:
+                body.append(f'<g class="fade" style="animation-delay:{delay:.2f}s">'
+                            f'<rect x="{x:.1f}" y="{base - chip_h + 2}" width="{chip_w}" height="{chip_h}" rx="12" fill="{n["chip"]}"/>'
+                            f'{glyph(token, x + (chip_w - 26) / 2, base - chip_h + 2 + (chip_h - 26) / 2, 26, n["ink"], 0.9)}</g>')
+                x += chip_w + space
+            else:
+                body.append(f'<text x="{x:.1f}" y="{base}" class="display w" font-size="{size}" letter-spacing="-1.5" '
+                            f'style="animation-delay:{delay:.2f}s">{escape(token)}</text>')
+                x += text_width(token, "display", size, -1.5) + space
+            delay += 0.09
+    links = ["LinkedIn", "Kaggle", "Discord", "Medium"]
+    body.append(f'<text x="904" y="104" class="sans" font-size="19" fill="{n["gray"]}">Elsewhere</text>')
+    for i, link in enumerate(links):
+        body.append(f'<text x="904" y="{144 + i * 36}" class="sans" font-size="22" fill="{n["ink"]}">{link}</text>')
+    body.append(hairline(412, 64, W - 64, n["hair"]))
+    body.append(f'<text x="64" y="458" class="sans" font-size="19" fill="{n["gray"]}">&#169; 2026 Can &#350;entay</text>')
+    body.append(f'<text x="{W - 64}" y="458" text-anchor="end" class="sans" font-size="19" fill="{n["gray"]}">github.com/cansentay</text>')
+    return svg(W, h, "".join(body), "Building the platforms that keep code and data moving.",
+               faces=("display", "sans"), css=reveal_css("#3B3833", n["ink"]))
+
+
+# ---------------------------------------------------------------- buttons
+
+BUTTONS = [("linkedin", "Get in touch", True), ("kaggle", "Kaggle", False), ("discord", "Discord", False), ("medium", "Medium", False)]
+
+
+def button(label: str, filled: bool, theme: str) -> str:
     t = THEMES[theme]
-    w, h = 1200, 120
-    css = ".shine{animation:shine 6s linear infinite}@keyframes shine{from{transform:translateX(-400px)}to{transform:translateX(1200px)}}"
-    body = f"""<defs><linearGradient id="line" x1="0" x2="1"><stop offset="0" stop-color="{t['software']}" stop-opacity="0"/><stop offset=".2" stop-color="{t['software']}"/><stop offset=".5" stop-color="{t['data']}"/><stop offset=".8" stop-color="{t['devsecops']}"/><stop offset="1" stop-color="{t['devsecops']}" stop-opacity="0"/></linearGradient>
-<linearGradient id="spark" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-<clipPath id="lc"><rect x="0" y="30" width="{w}" height="2"/></clipPath></defs>
-<rect x="0" y="30" width="{w}" height="2" fill="url(#line)"/>
-<g clip-path="url(#lc)"><rect class="shine" x="0" y="30" width="260" height="2" fill="url(#spark)"/></g>
-<text x="{w / 2}" y="78" text-anchor="middle" class="sans" font-size="19" fill="{t['muted']}">thanks for stopping by</text>
-<text x="{w / 2}" y="104" text-anchor="middle" class="mono" font-size="13" letter-spacing="2" fill="{t['subtle']}">github.com/cansentay</text>"""
-    return svg(w, h, body, "Thanks for stopping by.", css)
+    size, h, pad = 19, 54, 26
+    tw = text_width(label, "sansm", size)
+    w = round(pad * 2 + tw + (0 if filled else 22))
+    bg, fg = (t["button"], t["button_text"]) if filled else (t["outline"], t["ink"])
+    edge = f'stroke="{t["outline_edge"]}"' if not filled else ""
+    body = [f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="11" fill="{bg}" {edge}/>',
+            f'<text x="{pad}" y="34" class="sansm" font-size="{size}" fill="{fg}">{escape(label)}</text>']
+    if not filled:
+        body.append(arrow(pad + tw + 11, 22.5, fg))
+    return svg(w, h, "".join(body), label, faces=("sansm",))
 
 
 def main() -> None:
     ASSETS.mkdir(exist_ok=True)
+    for old in ASSETS.glob("*.svg"):
+        if not old.name.startswith("oss-"):
+            old.unlink()
     for theme in THEMES:
-        (ASSETS / f"header-{theme}.svg").write_text(header(theme))
-        (ASSETS / f"roles-{theme}.svg").write_text(roles(theme))
-        (ASSETS / f"stack-{theme}.svg").write_text(stack(theme))
-        (ASSETS / f"footer-{theme}.svg").write_text(footer(theme))
-        for slug, label, color in BUTTONS:
-            (ASSETS / f"btn-{slug}-{theme}.svg").write_text(button(slug, label, color, theme))
-    print("wrote", len(list(ASSETS.glob("*.svg"))), "files to", ASSETS.relative_to(ROOT))
+        (ASSETS / f"hero-{theme}.svg").write_text(hero(theme))
+        (ASSETS / f"about-{theme}.svg").write_text(about(theme))
+        (ASSETS / f"toolbox-{theme}.svg").write_text(toolbox(theme))
+        for slug, label, filled in BUTTONS:
+            (ASSETS / f"btn-{slug}-{theme}.svg").write_text(button(label, filled, theme))
+    (ASSETS / "footer.svg").write_text(footer())
+    for f in sorted(ASSETS.glob("*.svg")):
+        print(f"{f.stat().st_size / 1024:7.1f} KB  {f.name}")
 
 
 if __name__ == "__main__":

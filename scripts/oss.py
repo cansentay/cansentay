@@ -13,17 +13,12 @@ import re
 import urllib.parse
 import urllib.request
 from html import escape
-from pathlib import Path
 
-from build import ASSETS, THEMES, delay, section_title, svg
+from common import ASSETS, THEMES, panel, svg
 
 USER = "cansentay"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-
-STATUS = {
-    "dark": {"merged": "#A371F7", "open": "#3FB950"},
-    "light": {"merged": "#8250DF", "open": "#1A7F37"},
-}
+W = 1200
 
 
 def api(url: str) -> dict:
@@ -71,7 +66,7 @@ def clean_title(title: str) -> str:
 
 
 def title_spans(title: str, limit: int, code_color: str) -> str:
-    """Render `code` parts in monospace, clipping the visible text to `limit` characters."""
+    """Set `code` parts in medium weight, clipping the visible text to `limit` characters."""
     out, used = [], 0
     for n, part in enumerate(title.split("`")):
         if used >= limit or not part:
@@ -80,44 +75,47 @@ def title_spans(title: str, limit: int, code_color: str) -> str:
             part = part[: max(limit - used - 1, 0)].rstrip() + "…"
         used += len(part)
         if n % 2:
-            out.append(f'<tspan class="mono" font-size="13.5" fill="{code_color}">{escape(part)}</tspan>')
+            out.append(f'<tspan class="sansm" fill="{code_color}">{escape(part)}</tspan>')
         else:
             out.append(f"<tspan>{escape(part)}</tspan>")
     return "".join(out)
 
 
 def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
-    t, s = THEMES[theme], STATUS[theme]
-    top, row_h = 92, 74
-    h = top + max(len(prs), 1) * row_h + 8
-    repos = {p["repo"] for p in prs}
+    t = THEMES[theme]
+    top, row = 164, 96
+    h = top + max(len(prs), 1) * row + 40
+    projects = len({p["repo"] for p in prs})
     merged = sum(p["status"] == "merged" for p in prs)
-    summary = f"{len(prs)} pull requests · {len(repos)} projects" + (f" · {merged} merged" if merged else "")
+    summary = f"{len(prs)} pull requests across {projects} projects" + (f", {merged} merged" if merged else "")
 
-    parts = [section_title(t, "— OPEN SOURCE", "Recent pull requests", t["oss"]),
-             f'<text x="1192" y="58" text-anchor="end" class="mono" font-size="14" fill="{t["subtle"]}">{escape(summary)}</text>',
-             f'<rect x=".5" y="{top + .5}" width="1199" height="{h - top - 9}" rx="20" fill="{t["surface"]}" stroke="{t["border"]}"/>']
+    body = [panel(W, h, t["paper"], t["edge"]),
+            '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter></defs>',
+            f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">In the open</text>',
+            f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">{escape(summary)}</text>',
+            f'<line x1="64" y1="{top}" x2="{W - 64}" y2="{top}" stroke="{t["hair"]}"/>']
     for i, pr in enumerate(prs):
-        y = top + i * row_h
-        owner = pr["repo"].split("/")[0]
-        color = s[pr["status"]]
+        y = top + i * row
+        owner, name = pr["repo"].split("/", 1)
         label = "Merged" if pr["status"] == "merged" else "Open"
-        pill_w = 84
-        g = [f'<defs><clipPath id="av{i}"><circle cx="52" cy="{y + 37}" r="20"/></clipPath></defs>',
-             f'<circle cx="52" cy="{y + 37}" r="21" fill="{t["tile"]}" stroke="{t["border"]}"/>',
-             f'<image href="{avatars[owner]}" x="32" y="{y + 17}" width="40" height="40" clip-path="url(#av{i})"/>',
-             f'<text x="90" y="{y + 32}" class="sans" font-size="16.5" font-weight="650" fill="{t["text"]}">{escape(pr["repo"])}</text>',
-             f'<text x="90" y="{y + 56}" class="sans" font-size="14.5" fill="{t["muted"]}" xml:space="preserve">{title_spans(clean_title(pr["title"]), 100, t["text"])}</text>',
-             f'<text x="{1200 - 32 - pill_w - 16}" y="{y + 42}" text-anchor="end" class="mono" font-size="14" fill="{t["subtle"]}">#{pr["number"]}</text>',
-             f'<rect x="{1200 - 32 - pill_w}" y="{y + 23}" width="{pill_w}" height="28" rx="14" fill="{color}" fill-opacity=".14" stroke="{color}" stroke-opacity=".6"/>',
-             f'<circle cx="{1200 - 32 - pill_w + 18}" cy="{y + 37}" r="4" fill="{color}"/>',
-             f'<text x="{1200 - 32 - pill_w + 30}" y="{y + 42}" class="sans" font-size="13.5" font-weight="600" fill="{color}">{label}</text>']
-        if i:
-            g.insert(0, f'<line x1="24" y1="{y}" x2="1176" y2="{y}" stroke="{t["border"]}"/>')
-        parts.append(f'<g class="up" {delay(0.05 + i * 0.06)}>{"".join(g)}</g>')
+        label_w = len(label) * 10.6
+        dot = (f'<circle cx="{W - 64 - label_w - 14:.1f}" cy="{y + 47}" r="5" fill="{t["accent"]}"/>' if pr["status"] == "merged"
+               else f'<circle cx="{W - 64 - label_w - 14:.1f}" cy="{y + 47}" r="4.5" fill="none" stroke="{t["gray"]}" stroke-width="1.6"/>')
+        g = [f'<defs><clipPath id="a{i}"><circle cx="81" cy="{y + 48}" r="17"/></clipPath></defs>',
+             f'<image href="{avatars[owner]}" x="64" y="{y + 31}" width="34" height="34" clip-path="url(#a{i})" filter="url(#mono)" opacity=".9"/>',
+             f'<circle cx="81" cy="{y + 48}" r="17" fill="none" stroke="{t["hair"]}"/>',
+             f'<text x="120" y="{y + 42}" class="sansm" font-size="22">'
+             f'<tspan fill="{t["gray"]}">{escape(owner)}/</tspan><tspan fill="{t["ink"]}">{escape(name)}</tspan></text>',
+             f'<text x="120" y="{y + 74}" class="sans" font-size="20" fill="{t["gray"]}" xml:space="preserve">'
+             f'{title_spans(clean_title(pr["title"]), 82, t["soft"])}</text>',
+             f'<text x="{W - 64 - label_w - 38:.1f}" y="{y + 54}" text-anchor="end" class="sans" font-size="19" fill="{t["faint"]}">#{pr["number"]}</text>',
+             dot,
+             f'<text x="{W - 64}" y="{y + 54}" text-anchor="end" class="sansm" font-size="19" fill="{t["ink"] if pr["status"] == "merged" else t["gray"]}">{label}</text>',
+             f'<line x1="64" y1="{y + row}" x2="{W - 64}" y2="{y + row}" stroke="{t["hair"]}"/>']
+        body.append(f'<g class="fade" style="animation-delay:{0.1 + i * 0.06:.2f}s">{"".join(g)}</g>')
     if not prs:
-        parts.append(f'<text x="600" y="{top + 44}" text-anchor="middle" class="sans" font-size="15" fill="{t["muted"]}">Nothing here yet.</text>')
-    return svg(1200, h, "".join(parts), f"Open source: {summary}.")
+        body.append(f'<text x="600" y="{top + 56}" text-anchor="middle" class="sans" font-size="20" fill="{t["gray"]}">Nothing here yet.</text>')
+    return svg(W, h, "".join(body), f"In the open: {summary}.", faces=("display", "sans", "sansm"))
 
 
 def main() -> None:
