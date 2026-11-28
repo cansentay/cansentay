@@ -133,16 +133,17 @@ def reveal_loop_css(faint: str, ink: str, cycle: int = 16) -> str:
             f"@keyframes inkloop{{0%{{fill:{faint}}}6%{{fill:{ink}}}84%{{fill:{ink}}}94%{{fill:{faint}}}100%{{fill:{faint}}}}}")
 
 
-# Ambient motion: dots that twinkle and clouds that drift on their own.
+# Ambient motion. Every animation in an SVG <img> repaints the whole image, so motion runs in steps: a few
+# repaints a second instead of sixty, which reads the same for slow drift and twinkle but costs a fraction.
 AMBIENT_CSS = """
-.tw1{animation:tw 3.9s ease-in-out infinite alternate}
-.tw2{animation:tw 5.7s ease-in-out -2s infinite alternate}
-.tw3{animation:tw 7.4s ease-in-out -4s infinite alternate}
-@keyframes tw{from{opacity:.2}to{opacity:1}}
-.driftA{animation:driftA 11s ease-in-out infinite alternate}
-.driftB{animation:driftB 14s ease-in-out infinite alternate}
-@keyframes driftA{to{transform:translate(16px,-9px)}}
-@keyframes driftB{to{transform:translate(-14px,8px)}}
+.tw1{animation:tw 4s steps(4) infinite alternate}
+.tw2{animation:tw 5.6s steps(4) -2s infinite alternate}
+.tw3{animation:tw 7.2s steps(4) -4s infinite alternate}
+@keyframes tw{from{opacity:.25}to{opacity:1}}
+.driftA{animation:driftA 12s steps(12) infinite alternate}
+.driftB{animation:driftB 15s steps(12) infinite alternate}
+@keyframes driftA{to{transform:translate(14px,-8px)}}
+@keyframes driftB{to{transform:translate(-12px,7px)}}
 """
 
 
@@ -186,10 +187,17 @@ def reveal(words: str, start: float, step: float = 0.09) -> tuple[str, float]:
     return "".join(out), start
 
 
-def clear_text_mask(mask_id: str, cx: float, cy: float, rx: float, ry: float, width: float, height: float) -> str:
-    """A mask that thins dots out behind a piece of text so it stays readable."""
-    return (f'<radialGradient id="{mask_id}g" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" '
-            f'gradientTransform="translate({cx} {cy}) scale({rx} {ry})"><stop offset="0" stop-color="#000"/>'
-            f'<stop offset=".6" stop-color="#000" stop-opacity=".9"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>'
-            f'<mask id="{mask_id}"><rect width="{width}" height="{height}" fill="#fff"/>'
-            f'<rect width="{width}" height="{height}" fill="url(#{mask_id}g)"/></mask>')
+def veil(grad_id: str, color: str, stops, width: float, height: float, *, radial=None, linear=None) -> tuple[str, str]:
+    """A gradient sheet in the background color laid over dots to fade them. Much cheaper than a mask.
+
+    stops are (offset, opacity) pairs. radial=(cx, cy, rx, ry) or linear=(x1, y1, x2, y2), in user space.
+    Returns (defs, element)."""
+    s = "".join(f'<stop offset="{o}" stop-color="{color}" stop-opacity="{a}"/>' for o, a in stops)
+    if radial:
+        cx, cy, rx, ry = radial
+        grad = (f'<radialGradient id="{grad_id}" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" '
+                f'gradientTransform="translate({cx} {cy}) scale({rx} {ry})">{s}</radialGradient>')
+    else:
+        x1, y1, x2, y2 = linear
+        grad = f'<linearGradient id="{grad_id}" gradientUnits="userSpaceOnUse" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">{s}</linearGradient>'
+    return grad, f'<rect width="{width}" height="{height}" fill="url(#{grad_id})"/>'
