@@ -54,7 +54,7 @@ def _font_bytes(filename: str, chars: str) -> bytes:
         from fontTools.ttLib import TTFont
     except ImportError:
         return data
-    font = TTFont(io.BytesIO(data))
+    font = TTFont(io.BytesIO(data), recalcTimestamp=False)
     options = subset.Options()
     options.flavor = "woff2"
     options.layout_features = ["kern", "liga", "calt", "ccmp", "locl", "mark", "mkmk"]
