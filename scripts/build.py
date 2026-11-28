@@ -167,9 +167,12 @@ def hero(theme: str) -> str:
         f'<stop offset="1" stop-color="{dark_side}"/></linearGradient>'
         f'<radialGradient id="clear" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#222"/><stop offset=".55" stop-color="#555"/>'
         f'<stop offset="1" stop-color="#fff"/></radialGradient><mask id="text"><rect width="{W}" height="{h}" fill="url(#clear)"/></mask>'
-        f'<mask id="shade"><rect width="{W}" height="{h}" fill="url(#light)"/></mask></defs>',
+        f'<mask id="shade"><rect width="{W}" height="{h}" fill="url(#light)"/></mask>'
+        f'<linearGradient id="sink" x1="0" y1="0" x2="0" y2="1"><stop offset=".86" stop-color="#fff"/>'
+        f'<stop offset="1" stop-color="#000"/></linearGradient>'
+        f'<mask id="bottom"><rect width="{W}" height="{h}" fill="url(#sink)"/></mask></defs>',
         panel(W, h, t["paper"], t["edge"], top=True),
-        f'<g clip-path="url(#frame)">'
+        f'<g clip-path="url(#frame)"><g mask="url(#bottom)">'
         f'<g mask="url(#edges)"><g class="sway"><path d="{contours(h)}" fill="none" stroke="{t["ink"]}" stroke-opacity=".11"/></g></g>'
         f'<g mask="url(#text)"><g class="driftA">{twinkle(nebula, t["ink"], 0.55)}</g></g>'
         f'<g class="up">{twinkle(rising, t["ink"], 0.6)}</g>'
@@ -177,7 +180,7 @@ def hero(theme: str) -> str:
         f'<g class="driftB">{twinkle(dust, t["ink"], 0.5)}</g>'
         f'<g clip-path="url(#sphere)"><g mask="url(#shade)"><g class="spin">{dot_paths(surface, t["ink"], 0.85)}</g></g>'
         f'{dot_paths(rim, t["ink"], 0.7)}</g></g>'
-        f"</g>",
+        f"</g></g>",
         f'<circle cx="70" cy="62" r="7" fill="{t["ink"]}"/>',
         f'<text x="88" y="69" class="sansm" font-size="20" fill="{t["ink"]}">cansentay</text>',
         f'<text x="{W - 64}" y="69" text-anchor="end" class="sans" font-size="19" fill="{t["gray"]}">T&#252;rkiye</text>',
