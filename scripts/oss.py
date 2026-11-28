@@ -44,7 +44,12 @@ def avatar(owner: str) -> str:
 
 def pull_requests() -> list[dict]:
     q = urllib.parse.quote(f"is:pr author:{USER} -user:{USER}")
-    items = api(f"https://api.github.com/search/issues?q={q}&sort=created&order=desc&per_page=100")["items"]
+    items = []
+    for page in range(1, 11):  # the search API stops at 1000 results
+        batch = api(f"https://api.github.com/search/issues?q={q}&sort=created&order=desc&per_page=100&page={page}")["items"]
+        items += batch
+        if len(batch) < 100:
+            break
     prs = []
     for it in items:
         merged = (it.get("pull_request") or {}).get("merged_at")
@@ -84,10 +89,21 @@ def title_spans(title: str, limit: int, code_color: str) -> str:
     return "".join(out)
 
 
+# The card lists the first SHOWN pull requests and sums up the rest in a last row; the whole card links to the
+# full list on GitHub.
+SHOWN = 15
+
+
+def arrow(x: float, y: float, color: str) -> str:
+    return (f'<path d="M{x} {y + 9}l9-9m-6.5 0H{x + 9}v6.5" fill="none" stroke="{color}" '
+            f'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>')
+
+
 def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
     t = THEMES[theme]
-    top, row = 164, 96
-    h = top + max(len(prs), 1) * row + 40
+    top, row, more_row = 164, 96, 84
+    shown, rest = prs[:SHOWN], len(prs) - SHOWN
+    h = top + max(len(shown), 1) * row + (more_row if rest > 0 else 0) + 40
     projects = len({p["repo"] for p in prs})
     merged = sum(p["status"] == "merged" for p in prs)
     summary = f"{len(prs)} pull requests across {projects} projects" + (f", {merged} merged" if merged else "")
@@ -101,7 +117,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
             f'<text x="64" y="112" class="display" font-size="60" letter-spacing="-1.2" fill="{t["ink"]}">In the open</text>',
             f'<text x="{W - 64}" y="112" text-anchor="end" class="sans" font-size="20" fill="{t["gray"]}">{escape(summary)}</text>',
             f'<line x1="64" y1="{top}" x2="{W - 64}" y2="{top}" stroke="{t["hair"]}"/>']
-    for i, pr in enumerate(prs):
+    for i, pr in enumerate(shown):
         y = top + i * row
         owner, name = pr["repo"].split("/", 1)
         label = "Merged" if pr["status"] == "merged" else "Open"
@@ -121,6 +137,12 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
              f'<text x="{W - 64}" y="{y + 54}" text-anchor="end" class="sansm" font-size="19" fill="{t["ink"] if pr["status"] == "merged" else t["gray"]}">{label}</text>',
              f'<line x1="64" y1="{y + row}" x2="{W - 64}" y2="{y + row}" stroke="{t["hair"]}"/>']
         body.append(f'<g class="fade" style="animation-delay:{0.1 + i * 0.06:.2f}s">{"".join(g)}</g>')
+    if rest > 0:
+        y = top + len(shown) * row
+        body.append(f'<g class="fade" style="animation-delay:{0.1 + len(shown) * 0.06:.2f}s">'
+                    f'<text x="64" y="{y + 50}" class="sansm" font-size="22" fill="{t["ink"]}">+{rest} more pull requests</text>'
+                    f'<text x="{W - 64 - 22}" y="{y + 50}" text-anchor="end" class="sans" font-size="19" fill="{t["gray"]}">View all on GitHub</text>'
+                    f'{arrow(W - 64 - 10, y + 36, t["gray"])}</g>')
     if not prs:
         body.append(f'<text x="600" y="{top + 56}" text-anchor="middle" class="sans" font-size="20" fill="{t["gray"]}">Nothing here yet.</text>')
     return svg(W, h, "".join(body), f"In the open: {summary}.", faces=("display", "sans", "sansm"), css=AMBIENT_CSS)
@@ -128,7 +150,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
 
 def main() -> None:
     prs = pull_requests()
-    avatars = {owner: avatar(owner) for owner in {p["repo"].split("/")[0] for p in prs}}
+    avatars = {owner: avatar(owner) for owner in {p["repo"].split("/")[0] for p in prs[:SHOWN]}}
     for theme in THEMES:
         (ASSETS / f"oss-{theme}.svg").write_text(card(theme, prs, avatars))
     print(f"rendered {len(prs)} pull requests")
