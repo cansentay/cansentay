@@ -57,8 +57,15 @@ CLOSER = """query($owner: String!, $name: String!, $number: Int!) {
 }"""
 
 
+# Closed pull requests a maintainer landed as their own pull request, crediting USER in its description
+# rather than in a commit: (repo, number) -> the maintainer's pull request. Shipped once that one merges.
+CREDITED = {("huggingface/huggingface_hub", 5471): 5505}
+
+
 def shipped_at(repo: str, number: int) -> str | None:
     """When a closed, unmerged pull request was closed by a commit or merged pull request crediting USER."""
+    if (repo, number) in CREDITED:
+        return api(f"https://api.github.com/repos/{repo}/pulls/{CREDITED[repo, number]}").get("merged_at")
     if not TOKEN:  # the GraphQL API needs a token
         return None
     owner, name = repo.split("/", 1)
