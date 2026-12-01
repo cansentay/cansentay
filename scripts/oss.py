@@ -1,7 +1,10 @@
 """Render the open source card from the GitHub API, for both themes.
 
 Lists pull requests by USER to repositories they don't own: merged ones first,
-then open ones. Closed, unmerged pull requests are left out.
+then shipped ones, then open ones. A pull request is shipped when it was closed
+unmerged by a commit (or a merged pull request) that credits USER as an author
+or co-author, as maintainers do when they land outside work in their own pull
+request. Other closed, unmerged pull requests are left out.
 
 Usage: GITHUB_TOKEN=... python3 scripts/oss.py
 """
@@ -15,13 +18,15 @@ import urllib.parse
 import urllib.request
 from html import escape
 
+from build import text_width
 from common import AMBIENT_CSS, ASSETS, THEMES, cloud, dot_paths, frame_clip, panel, svg, veil
 
 USER = "cansentay"
 TOKEN = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 W = 1200
 # Widths of the status labels at 19px in the medium sans, measured with build.text_width.
-LABEL_WIDTH = {"Open": 49.0, "Merged": 70.7}
+LABEL_WIDTH = {"Open": 49.0, "Merged": 70.7, "Shipped": 75.1}
+LABEL = {"merged": "Merged", "shipped": "Shipped", "open": "Open"}
 
 
 def api(url: str) -> dict:
@@ -42,6 +47,35 @@ def avatar(owner: str) -> str:
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
 
 
+CLOSER = """query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+    timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { createdAt closer {
+      ... on Commit { authors(first: 20) { nodes { user { login } } } }
+      ... on PullRequest { merged mergeCommit { authors(first: 20) { nodes { user { login } } } } }
+    } } } }
+  } }
+}"""
+
+
+def shipped_at(repo: str, number: int) -> str | None:
+    """When a closed, unmerged pull request was closed by a commit or merged pull request crediting USER."""
+    if not TOKEN:  # the GraphQL API needs a token
+        return None
+    owner, name = repo.split("/", 1)
+    query = json.dumps({"query": CLOSER, "variables": {"owner": owner, "name": name, "number": number}}).encode()
+    req = urllib.request.Request("https://api.github.com/graphql", data=query, headers={
+        "Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json", "User-Agent": "profile-readme"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        pr = ((json.load(r).get("data") or {}).get("repository") or {}).get("pullRequest") or {}
+    events = [e for e in pr.get("timelineItems", {}).get("nodes", []) if e]
+    if not events:
+        return None
+    closer = events[-1].get("closer") or {}
+    commit = closer if "authors" in closer else (closer.get("mergeCommit") or {}) if closer.get("merged") else {}
+    logins = {((a or {}).get("user") or {}).get("login") for a in (commit.get("authors") or {}).get("nodes", [])}
+    return events[-1]["createdAt"] if USER in logins else None
+
+
 def pull_requests() -> list[dict]:
     q = urllib.parse.quote(f"is:pr author:{USER} -user:{USER}")
     items = []
@@ -52,15 +86,19 @@ def pull_requests() -> list[dict]:
             break
     prs = []
     for it in items:
-        merged = (it.get("pull_request") or {}).get("merged_at")
-        if it["state"] == "closed" and not merged:
-            continue
         repo = it["repository_url"].split("/repos/", 1)[1]
-        prs.append({"repo": repo, "number": it["number"], "title": it["title"],
-                    "status": "merged" if merged else "open", "date": merged or it["created_at"]})
-    merged = sorted((p for p in prs if p["status"] == "merged"), key=lambda p: p["date"], reverse=True)
-    opened = sorted((p for p in prs if p["status"] == "open"), key=lambda p: p["date"], reverse=True)
-    return merged + opened
+        merged = (it.get("pull_request") or {}).get("merged_at")
+        if merged:
+            status, date = "merged", merged
+        elif it["state"] == "open":
+            status, date = "open", it["created_at"]
+        elif shipped := shipped_at(repo, it["number"]):
+            status, date = "shipped", shipped
+        else:
+            continue
+        prs.append({"repo": repo, "number": it["number"], "title": it["title"], "status": status, "date": date})
+    return [p for status in LABEL for p in sorted((p for p in prs if p["status"] == status),
+                                                    key=lambda p: p["date"], reverse=True)]
 
 
 PREFIX = re.compile(r"^(?:\[[^\]]+\]\s*|[A-Za-z][\w-]*(?:\([^)]*\))?!?:\s+)")
@@ -105,11 +143,16 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
     shown, rest = prs[:SHOWN], len(prs) - SHOWN
     h = top + max(len(shown), 1) * row + (more_row if rest > 0 else 0) + 40
     projects = len({p["repo"] for p in prs})
-    merged = sum(p["status"] == "merged" for p in prs)
-    summary = f"{len(prs)} pull requests across {projects} projects" + (f", {merged} merged" if merged else "")
+    counts = {status: sum(p["status"] == status for p in prs) for status in ("merged", "shipped")}
+    summary = f"{len(prs)} pull requests across {projects} projects" + "".join(
+        f", {n} {status}" for status, n in counts.items() if n)
 
     corner = cloud(random.Random(53), [(1010, 66, 210, 46, 2), (1120, 132, 80, 38, 1)], 900, radii=(0.85, 1.05, 1.3))
-    label_def, label_veil = veil("label", t["paper"], [(0, 0.95), (0.6, 0.85), (1, 0)], W, h, radial=(960, 106, 290, 46))
+    # Clear the dots behind the summary however long it gets; for "N pull requests across N projects, N merged"
+    # these offsets give the veil it was tuned with, centered at 960 with a 290 radius.
+    half = text_width(summary, "sans", 20) / 2
+    label_def, label_veil = veil("label", t["paper"], [(0, 0.95), (0.6, 0.85), (1, 0)], W, h,
+                                 radial=(round(W - 64 - half + 41), 106, round(half + 73), 46))
     body = [panel(W, h, t["paper"], t["edge"]),
             '<defs><filter id="mono"><feColorMatrix type="saturate" values="0"/></filter>'
             f'{frame_clip(W, h)}{label_def}</defs>',
@@ -120,9 +163,11 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
     for i, pr in enumerate(shown):
         y = top + i * row
         owner, name = pr["repo"].split("/", 1)
-        label = "Merged" if pr["status"] == "merged" else "Open"
+        label = LABEL[pr["status"]]
         label_w = LABEL_WIDTH[label]
-        dot = (f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="5" fill="{t["accent"]}"/>' if pr["status"] == "merged"
+        # merged: an accent dot; shipped (landed through someone else's commit): a gray dot; open: a ring
+        dot = (f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="5" '
+               f'fill="{t["accent"] if pr["status"] == "merged" else t["gray"]}"/>' if pr["status"] != "open"
                else f'<circle cx="{W - 64 - label_w - 16:.1f}" cy="{y + 47.5}" r="4.5" '
                     f'fill="none" stroke="{t["gray"]}" stroke-width="1.6"/>')
         g = [f'<defs><clipPath id="a{i}"><circle cx="81" cy="{y + 48}" r="17"/></clipPath></defs>',
@@ -134,7 +179,7 @@ def card(theme: str, prs: list[dict], avatars: dict[str, str]) -> str:
              f'{title_spans(clean_title(pr["title"]), 82, t["soft"])}</text>',
              f'<text x="{W - 64 - label_w - 36:.1f}" y="{y + 54}" text-anchor="end" class="sans" font-size="19" fill="{t["faint"]}">#{pr["number"]}</text>',
              dot,
-             f'<text x="{W - 64}" y="{y + 54}" text-anchor="end" class="sansm" font-size="19" fill="{t["ink"] if pr["status"] == "merged" else t["gray"]}">{label}</text>',
+             f'<text x="{W - 64}" y="{y + 54}" text-anchor="end" class="sansm" font-size="19" fill="{t["gray"] if pr["status"] == "open" else t["ink"]}">{label}</text>',
              f'<line x1="64" y1="{y + row}" x2="{W - 64}" y2="{y + row}" stroke="{t["hair"]}"/>']
         body.append(f'<g class="fade" style="animation-delay:{0.1 + i * 0.06:.2f}s">{"".join(g)}</g>')
     if rest > 0:
